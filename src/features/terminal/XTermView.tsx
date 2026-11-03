@@ -206,7 +206,11 @@ export function XTermView(props: {
         if (!disposed) term.write(new Uint8Array(data));
       })
       .then((info) => {
-        if (!info.alive && !disposed) useApp.getState().updateTab(id, { alive: false });
+        if (disposed) return;
+        if (!info.alive) useApp.getState().updateTab(id, { alive: false });
+        // The PTY was opened at a default size (or the last one before a reload), and the fit above ran
+        // before onResize was subscribed: sync it so readline wraps at the same column as xterm.
+        else if (hostEl.offsetParent !== null) api.termResize(id, term.cols, term.rows).catch(() => {});
       })
       .catch(() => {
         if (!disposed) useApp.getState().updateTab(id, { alive: false });
