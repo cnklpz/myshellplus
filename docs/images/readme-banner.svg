@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" fill="none">
+  <title>MyShell+ — SSH, SFTP and MCP desktop client</title>
+  <desc>A terminal-inspired banner with a server connection and a local MCP endpoint.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0C171F"/><stop offset=".55" stop-color="#10262F"/><stop offset="1" stop-color="#14433F"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" stroke="#75D7BD" stroke-opacity=".05"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="360" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="360" rx="24" fill="url(#grid)"/>
+  <circle cx="1175" cy="60" r="230" stroke="#80E6C7" stroke-opacity=".06"/>
+  <circle cx="1175" cy="60" r="180" stroke="#80E6C7" stroke-opacity=".06"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <rect x="54" y="47" width="29" height="29" rx="8" fill="#7AE5C3"/>
+    <path d="M62 56L67 61.5L62 67M70 67H76" stroke="#102A2A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="96" y="67" fill="#93DBC7" font-size="13" font-weight="700" letter-spacing="2">DESKTOP SSH CLIENT</text>
+    <text x="51" y="158" fill="#F1FBF8" font-size="68" font-weight="700" letter-spacing="-3">MyShell<tspan fill="#7AE5C3">+</tspan></text>
+    <text x="55" y="202" fill="#A6C4C5" font-size="23">SSH connections. Files. Agent access.</text>
+    <g font-size="14" font-weight="600" fill="#A1EAD5">
+      <rect x="54" y="253" width="78" height="36" rx="18" fill="#1D3C40" stroke="#315753"/>
+      <text x="93" y="276" text-anchor="middle">SSH</text>
+      <rect x="144" y="253" width="85" height="36" rx="18" fill="#1D3C40" stroke="#315753"/>
+      <text x="186.5" y="276" text-anchor="middle">SFTP</text>
+      <rect x="241" y="253" width="85" height="36" rx="18" fill="#1D3C40" stroke="#315753"/>
+      <text x="283.5" y="276" text-anchor="middle">MCP</text>
+    </g>
+    <rect x="718" y="52" width="501" height="260" rx="17" fill="#061A20" fill-opacity=".5"/>
+    <rect x="710" y="44" width="501" height="260" rx="17" fill="#102129" stroke="#345451"/>
+    <path d="M710 87H1211" stroke="#2B4746"/>
+    <circle cx="734" cy="66" r="4" fill="#F38A80"/>
+    <circle cx="750" cy="66" r="4" fill="#F0C574"/>
+    <circle cx="766" cy="66" r="4" fill="#7AE5C3"/>
+    <text x="1188" y="71" fill="#789D9A" text-anchor="end" font-size="12">terminal</text>
+    <g font-family="Cascadia Code,Consolas,monospace" font-size="18">
+      <text x="737" y="128" fill="#7AE5C3">~ <tspan fill="#DCEDE9">$ ssh user@server</tspan></text>
+      <text x="737" y="166" fill="#7C9E9C" font-size="14">SSH sessions live in the Rust core.</text>
+      <text x="737" y="192" fill="#7C9E9C" font-size="14">Reload the UI. Keep the connection.</text>
+      <text x="737" y="240" fill="#7AE5C3">MCP <tspan fill="#DCEDE9" font-size="16">127.0.0.1:17890</tspan></text>
+    </g>
+    <rect x="737" y="264" width="167" height="5" rx="2.5" fill="#2B4E4D"/>
+    <rect x="912" y="264" width="87" height="5" rx="2.5" fill="#427D70"/>
+    <rect x="1007" y="264" width="47" height="5" rx="2.5" fill="#7AE5C3"/>
+  </g>
+</svg>

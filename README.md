@@ -1,34 +1,36 @@
 <p align="center">
-  <img src="app-icon.svg" width="120" alt="MyShell+">
+  <img src="docs/images/readme-banner.svg" width="100%" alt="MyShell+ — SSH、SFTP 与 MCP 桌面客户端" />
 </p>
 
-<h1 align="center">MyShell+</h1>
-
-<p align="center">安全、稳定、可被 Agent 操作的 SSH 客户端</p>
+<p align="center">安全、稳定、可被 Agent 操作的 SSH 客户端。</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2">
-  <img src="https://img.shields.io/badge/Rust-core-000000?logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/React-xterm.js-61DAFB?logo=react&logoColor=black" alt="React">
-  <img src="https://img.shields.io/badge/MCP-ready-7C3AED" alt="MCP">
-  <img src="https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white" alt="Windows">
+  <a href="https://github.com/cnklpz/myshellplus/releases/latest"><img src="https://img.shields.io/github/v/release/cnklpz/myshellplus?style=flat-square&amp;color=278C77" alt="最新版本" /></a>
+  <a href="#安装"><img src="https://img.shields.io/badge/platform-Windows-278C77?style=flat-square" alt="Windows" /></a>
+  <a href="https://tauri.app"><img src="https://img.shields.io/badge/Tauri-2-507E80?style=flat-square" alt="Tauri 2" /></a>
+  <a href="#接入-agent"><img src="https://img.shields.io/badge/MCP-ready-507E80?style=flat-square" alt="内置 MCP 服务" /></a>
+  <a href="https://github.com/cnklpz/myshellplus/stargazers"><img src="https://img.shields.io/github/stars/cnklpz/myshellplus?style=flat-square&amp;color=278C77" alt="GitHub stars" /></a>
 </p>
 
 <p align="center">
   <a href="https://cnklpz.github.io/myshellplus/">官网</a> ·
+  <a href="https://github.com/cnklpz/myshellplus/releases/latest"><strong>下载安装</strong></a> ·
   <a href="#功能">功能</a> ·
-  <a href="#截图">截图</a> ·
-  <a href="#安全设计">安全</a> ·
-  <a href="#稳定性设计">稳定性</a> ·
+  <a href="#截图">界面预览</a> ·
   <a href="#接入-agent">接入 Agent</a> ·
-  <a href="#开发">开发</a>
+  <a href="#开发">开发</a> ·
+  <a href="#star-历史">Star 历史</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/terminal.png" width="900" alt="终端与状态面板">
+  <img src="docs/images/terminal.png" width="100%" alt="MyShell+ 终端与服务器状态面板" />
 </p>
 
-目前支持 Windows，Android 计划中。
+## 安装
+
+从 [Releases](https://github.com/cnklpz/myshellplus/releases/latest) 下载 Windows x64 安装包 `MyShell+_<版本>_x64-setup.exe`。安装后添加服务器即可连接；需要 Agent 操作服务器时，在应用的「Agent」页开启 MCP 服务。
+
+目前提供 Windows 版本，Android 版本仍在规划中。
 
 ## 功能
 
@@ -63,6 +65,12 @@
     <td><img src="docs/images/predict.png" alt="命令预测"><p align="center">命令预测</p></td>
     <td><img src="docs/images/ai-command.png" alt="中文转命令"><p align="center">中文转命令</p></td>
   </tr>
+</table>
+
+<details>
+<summary>更多截图：监控、文件、隧道、MCP 与主题</summary>
+
+<table>
   <tr>
     <td><img src="docs/images/cpu-detail.png" alt="CPU 详情"><p align="center">CPU 详情</p></td>
     <td><img src="docs/images/processes.png" alt="进程"><p align="center">进程</p></td>
@@ -76,6 +84,8 @@
     <td><img src="docs/images/themes.png" alt="主题"><p align="center">主题</p></td>
   </tr>
 </table>
+
+</details>
 
 ## 安全设计
 
@@ -154,3 +164,13 @@ e2e/          基于真实应用的端到端测试（WebView2 CDP）
 ## 云同步（规划中）
 
 所有同步表带 `id / updated_at / deleted`，按最后写入合并；密文直接上传，服务器无法解密（端到端加密）。服务端使用自建服务器。
+
+## Star 历史
+
+<a href="https://www.star-history.com/#cnklpz/myshellplus&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=cnklpz/myshellplus&amp;type=Date&amp;theme=dark" />
+    <img src="https://api.star-history.com/svg?repos=cnklpz/myshellplus&amp;type=Date" width="100%" alt="myshellplus Star 历史曲线" />
+  </picture>
+</a>
+
