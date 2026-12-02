@@ -22,7 +22,7 @@ use crate::db::Host;
 use crate::guard::{self, Kind};
 use crate::ssh::{exec, get_conn};
 use crate::state::Ctx;
-use crate::{batch, monitor, transfer};
+use crate::{agent_log, batch, monitor, transfer};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -238,9 +238,30 @@ async fn call_tool(ctx: &Arc<Ctx>, name: &str, args: &Value) -> Result<Value> {
             let h = resolve_host(ctx, arg_str(args, "host")?)?;
             let cmd = arg_str(args, "command")?;
             guard::authorize(ctx, &h, Kind::Command(cmd)).await?;
-            let c = get_conn(ctx.clone(), h.id.clone()).await?;
-            let r = exec::run(&c, cmd, timeout).await?;
-            Ok(serde_json::to_value(r)?)
+            let logged = agent_log::start(ctx, &h.id, cmd);
+            let res = async {
+                let c = get_conn(ctx.clone(), h.id.clone()).await?;
+                exec::run(&c, cmd, timeout).await
+            }
+            .await;
+            let outcome = match &res {
+                Ok(r) => agent_log::Outcome {
+                    stdout: r.stdout.clone(),
+                    stderr: r.stderr.clone(),
+                    exit_code: r.exit_code,
+                    error: r.timed_out.then(|| "执行超时".to_string()),
+                    truncated: r.truncated,
+                },
+                Err(e) => agent_log::Outcome {
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    exit_code: None,
+                    error: Some(format!("{e:#}")),
+                    truncated: false,
+                },
+            };
+            logged.finish(outcome);
+            Ok(serde_json::to_value(res?)?)
         }
         "batch_run" => {
             let cmd = arg_str(args, "command")?;
@@ -250,7 +271,18 @@ async fn call_tool(ctx: &Arc<Ctx>, name: &str, args: &Value) -> Result<Value> {
                 guard::authorize(ctx, &h, Kind::Command(cmd)).await?;
                 ids.push(h.id);
             }
+            let logged: Vec<(String, agent_log::Running)> = ids.iter().map(|id| (id.clone(), agent_log::start(ctx, id, cmd))).collect();
             let res = batch::run_many(ctx.clone(), crate::util::new_id(), ids, cmd.into(), timeout).await;
+            for (host_id, run) in logged {
+                let Some(r) = res.iter().find(|r| r.host_id == host_id) else { continue };
+                run.finish(agent_log::Outcome {
+                        stdout: r.stdout.clone(),
+                        stderr: r.stderr.clone(),
+                        exit_code: r.exit_code,
+                        error: r.error.clone(),
+                    truncated: false,
+                });
+            }
             Ok(serde_json::to_value(res)?)
         }
         "host_status" => {

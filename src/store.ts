@@ -51,6 +51,10 @@ interface AppState {
   /** host id -> unix ms the SSH connection was established */
   since: Record<string, number>;
   tabs: TermTab[];
+  /** Hosts with an open Agent log tab (read-only; its tab id is `agentTabId(hostId)`). Kept apart
+   *  from `tabs` because everything reading `tabs` treats an id as a terminal session. */
+  agentTabs: string[];
+  /** A terminal session id or an Agent tab id */
   activeTab: string | null;
   view: View;
   modal: ToolModal | null;
@@ -88,6 +92,9 @@ interface AppState {
   addTab: (t: TermTab) => void;
   updateTab: (id: string, patch: Partial<TermTab>) => void;
   closeTab: (id: string) => void;
+  /** Add the host's Agent tab if missing; `activate` also switches to it. */
+  openAgentTab: (hostId: string, activate: boolean) => void;
+  closeAgentTab: (hostId: string) => void;
   setActiveTab: (id: string | null) => void;
   openEditor: (hostId: string | null) => void;
   setImportOpen: (open: boolean) => void;
@@ -97,6 +104,11 @@ interface AppState {
 }
 
 let toastSeq = 1;
+
+const AGENT_TAB = "agent:";
+export const agentTabId = (hostId: string) => AGENT_TAB + hostId;
+/** Host of an Agent tab id, null for a terminal session id. */
+export const agentTabHost = (tabId: string) => (tabId.startsWith(AGENT_TAB) ? tabId.slice(AGENT_TAB.length) : null);
 
 const PINS_KEY = "sidePins";
 const ALL_PANELS: SidePanelId[] = ["monitor", "files", "toolbox", "docker", "ai", "snippets"];
@@ -117,6 +129,7 @@ export const useApp = create<AppState>((set, get) => ({
   latency: {},
   since: {},
   tabs: [],
+  agentTabs: [],
   activeTab: null,
   view: "home",
   modal: null,
@@ -178,12 +191,33 @@ export const useApp = create<AppState>((set, get) => ({
     const next = tabs.filter((t) => t.id !== id);
     let active = get().activeTab;
     if (active === id) active = next[Math.min(idx, next.length - 1)]?.id ?? null;
+    if (active === null && get().agentTabs.length) active = agentTabId(get().agentTabs[0]);
     const activeHost = next.find((t) => t.id === active)?.hostId ?? get().panelHostId;
     set({ tabs: next, activeTab: active, panelHostId: activeHost });
   },
+  openAgentTab: (hostId, activate) => {
+    const { agentTabs, activeTab } = get();
+    const id = agentTabId(hostId);
+    const list = agentTabs.includes(hostId) ? agentTabs : [...agentTabs, hostId];
+    // Nothing shown yet: the new tab becomes the active one even when not asked to switch.
+    const switchTo = activate || activeTab === null;
+    set({ agentTabs: list, ...(switchTo ? { activeTab: id, panelHostId: hostId } : {}), ...(activate ? { view: "terminal" as View } : {}) });
+  },
+  closeAgentTab: (hostId) => {
+    const { agentTabs, tabs, activeTab } = get();
+    const id = agentTabId(hostId);
+    const rest = agentTabs.filter((h) => h !== hostId);
+    let active = activeTab;
+    if (active === id) {
+      const idx = agentTabs.indexOf(hostId);
+      active = rest.length ? agentTabId(rest[Math.min(idx, rest.length - 1)]) : tabs[tabs.length - 1]?.id ?? null;
+    }
+    set({ agentTabs: rest, activeTab: active });
+  },
   setActiveTab: (id) => {
     const t = get().tabs.find((x) => x.id === id);
-    set({ activeTab: id, panelHostId: t?.hostId ?? get().panelHostId });
+    const agentHost = id ? agentTabHost(id) : null;
+    set({ activeTab: id, panelHostId: t?.hostId ?? agentHost ?? get().panelHostId });
   },
   openEditor: (editingHost) => set({ editingHost }),
   setImportOpen: (importOpen) => set({ importOpen }),

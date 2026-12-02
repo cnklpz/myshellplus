@@ -1,6 +1,6 @@
 [package]
 name = "myshellplus"
-version = "0.2.3"
+version = "0.2.4"
 description = "MyShell+ SSH client"
 authors = ["myshellplus"]
 edition = "2024"

@@ -1,4 +1,5 @@
 mod agent_config;
+mod agent_log;
 mod ai;
 mod applog;
 mod batch;
@@ -715,6 +716,17 @@ fn audit_list(ctx: S, limit: Option<usize>) -> CmdResult<Vec<AuditEntry>> {
     Ok(ctx.db.list_audit(limit.unwrap_or(500))?)
 }
 
+#[tauri::command]
+fn agent_exec_list(ctx: S, host_id: String) -> Vec<agent_log::AgentExec> {
+    ctx.agent_log.list(&host_id)
+}
+
+#[tauri::command]
+fn agent_exec_clear(ctx: S, host_id: String) {
+    ctx.agent_log.clear(&host_id);
+    let _ = tauri::Emitter::emit(&ctx.app, "agent-exec-cleared", &host_id);
+}
+
 // ---------------- UI support ----------------
 
 #[tauri::command]
@@ -924,6 +936,7 @@ pub fn run() {
                 tunnels: Default::default(),
                 transfers: Default::default(),
                 indexes: Default::default(),
+                agent_log: Default::default(),
             });
             let server = Arc::new(McpServer::default());
             watchdog::spawn(app.handle().clone());
@@ -976,7 +989,7 @@ pub fn run() {
             tunnel_list, tunnel_save, tunnel_delete, tunnel_start, tunnel_stop, tunnel_status,
             snippet_list, snippet_save, snippet_delete, batch_start,
             predict_local, predict_warm, predict_path, predict_ai, ai_nl2cmd, ai_explain, ai_chat, ai_settings_get, ai_settings_save,
-            mcp_settings_get, mcp_settings_save, mcp_new_token, mcp_write_codex, prompt_list, prompt_answer, audit_list, known_host_list, known_host_delete,
+            mcp_settings_get, mcp_settings_save, mcp_new_token, mcp_write_codex, prompt_list, prompt_answer, audit_list, agent_exec_list, agent_exec_clear, known_host_list, known_host_delete,
             import_default_path, import_preview, import_apply, export_backup,
             ui_heartbeat, local_read_text, local_write_text,
             log_write, log_events, log_dir, log_export, conn_log_export, conn_diagnose,

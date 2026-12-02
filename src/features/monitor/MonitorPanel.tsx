@@ -278,9 +278,15 @@ function HostInfo({ card, hostId, info, sample }: { card: CardInst; hostId: stri
     useApp.getState().setLatency(hostId, probe.result.ms);
   }, [probe, hostId]);
   const tier = latency === null ? "err" : latency === undefined ? "" : latency >= 200 ? "err" : latency >= 60 ? "warn" : "ok";
+  // Show the address we connect to: on NAT'd cloud hosts `hostname -I` only sees the private IP.
+  // Loopback targets (WSL, port forwards) fall back to the remote's own address.
+  const target = host?.host.trim() ?? "";
+  const loopback = /^(localhost|127\.|::1$|\[::1\]$)/i.test(target);
+  const ip = target && !loopback ? target : info.ip;
+  const lanIp = info.ip && info.ip !== ip ? info.ip : "";
   const copyIp = () => {
-    if (!info.ip) return;
-    void copyText(info.ip, " IP");
+    if (!ip) return;
+    void copyText(ip, " IP");
   };
   const shown = new Set(card.cfg.fields ?? DEFAULT_INFO_FIELDS);
   const root = sample?.disks.find((d) => d.mount === "/") ?? sample?.disks[0];
@@ -311,9 +317,14 @@ function HostInfo({ card, hostId, info, sample }: { card: CardInst; hostId: stri
       case "ip":
         return (
           <dd className="mon-ip">
-            {info.ip ? (
-              <button type="button" className="mon-ip-copy mono ellipsis" title="点击复制" onClick={copyIp}>
-                {priv.text(info.ip)}
+            {ip ? (
+              <button
+                type="button"
+                className="mon-ip-copy mono ellipsis"
+                title={lanIp ? `内网 ${priv.addr(lanIp)}，点击复制` : "点击复制"}
+                onClick={copyIp}
+              >
+                {priv.addr(ip)}
               </button>
             ) : (
               "-"

@@ -25,6 +25,7 @@
 }
 .term-tab.active::before { opacity: 1; }
 .term-tab .dot { width: 6px; height: 6px; }
+.term-tab-icon { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--fg-2); }
 .term-tab-name { flex: 0 1 auto; }
 /* The address gives way first when tabs get narrow. */
 .term-tab-addr { flex: 0 100 auto; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--fg-2); }
@@ -246,6 +247,7 @@
 .term-tool:hover { background: var(--bg-3); color: var(--fg-0); }
 .term-tool svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--fg-2); }
 .term-tool:hover svg { color: var(--fg-1); }
+.term-tool:disabled { opacity: 0.5; cursor: default; background: transparent; color: var(--fg-1); }
 .term-tool-sep { flex: none; width: 1px; height: var(--sp-4); margin: 0 var(--sp-1); background: var(--line-strong); }
 
 /* ---------- mobile key row (replaces the tool strip) ---------- */

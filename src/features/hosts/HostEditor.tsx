@@ -7,21 +7,15 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Combobox } from "../../components/Combobox";
 import { Select } from "../../components/Select";
 import { DialogHeader, EscLayer, Toggle, toast, useEscClose } from "../../components/ui";
-import { api, errMsg, type AgentKey, type AgentPolicy, type Host, type KeyEntry, type OpHost, type OpStatus } from "../../lib/api";
+import { api, errMsg, type AgentKey, type Host, type KeyEntry, type OpHost, type OpStatus } from "../../lib/api";
 import { LABEL_COLORS } from "../../lib/themes";
 import { useApp } from "../../store";
 import { KeyManager } from "./KeyManager";
 import { OnePasswordImport } from "./OnePasswordImport";
+import { PolicyPicker } from "./PolicyPicker";
 import "./hosts.css";
 
 const COLORS = LABEL_COLORS;
-
-const POLICIES: { id: AgentPolicy; label: string; desc: string }[] = [
-  { id: "deny", label: "禁止", desc: "Agent 不可见" },
-  { id: "readonly", label: "只读", desc: "仅允许查看类命令" },
-  { id: "ask", label: "询问", desc: "每次操作需确认" },
-  { id: "auto", label: "自动", desc: "仅危险命令需确认" },
-];
 
 type SecId = "basic" | "auth" | "net" | "look" | "agent";
 const SECTIONS: { id: SecId; label: string; icon: ReactNode }[] = [
@@ -264,6 +258,7 @@ export function HostEditor() {
     setH(saved);
     setPassword(undefined);
     setProxyPw(undefined);
+    setBaseline(null);
     if (isNew) openEditor(saved.id);
     return saved;
   };
@@ -315,6 +310,14 @@ export function HostEditor() {
     return () => window.removeEventListener("keydown", onKey);
   }, [keyMgr, opOpen]);
 
+  // Once the form differs from what was loaded/saved, a stray click on the backdrop must not discard it.
+  const snapshot = JSON.stringify([h, tags, tagDraft.trim(), port, password ?? null, proxyPort, proxyPw ?? null]);
+  const [baseline, setBaseline] = useState<string | null>(null);
+  useEffect(() => {
+    if (baseline === null) setBaseline(snapshot);
+  }, [baseline, snapshot]);
+  const dirty = baseline !== null && baseline !== snapshot;
+
   const pwPlaceholder = hasSavedPw && password === undefined ? "已保存" : password === "" && hasSavedPw ? "将清除" : "";
   const proxyPwPlaceholder = hasSavedProxyPw && proxyPw === undefined ? "已保存" : proxyPw === "" && hasSavedProxyPw ? "将清除" : "";
   const secErr = (id: SecId) => (Object.keys(errors) as ErrKey[]).some((k) => errors[k] && ERR_SECTION[k] === id);
@@ -329,7 +332,7 @@ export function HostEditor() {
 
   return (
     <EscLayer>
-      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !dirty && close()}>
         <div className="he-dialog" role="dialog" aria-label={isNew ? "新建服务器" : "编辑服务器"}>
           <DialogHeader title={isNew ? "新建服务器" : `编辑 · ${existing?.name}`} onClose={close} />
 
@@ -707,22 +710,7 @@ export function HostEditor() {
 
               <section className="he-sec" data-sec="agent" ref={secRef("agent")}>
                 <h3 className="section-title">Agent 权限</h3>
-                <div className="he-options" role="radiogroup">
-                  {POLICIES.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={h.agentPolicy === p.id}
-                      className={"he-option" + (h.agentPolicy === p.id ? " on" : "")}
-                      onClick={() => set("agentPolicy", p.id)}
-                    >
-                      <span className="he-radio" />
-                      <span className="he-option-title">{p.label}</span>
-                      <span className="he-option-desc ellipsis">{p.desc}</span>
-                    </button>
-                  ))}
-                </div>
+                <PolicyPicker value={h.agentPolicy} onChange={(p) => set("agentPolicy", p)} />
               </section>
               <button type="submit" hidden />
             </form>

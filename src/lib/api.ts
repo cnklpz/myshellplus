@@ -105,6 +105,20 @@ export interface HostKeyPrompt { host: string; port: number; algo: string; finge
 export interface AgentPrompt { hostId: string; hostName: string; host: string; action: string; detail: string; reason: string; dangerous: boolean }
 export interface KnownHost { host: string; port: number; algo: string; fingerprint: string }
 export interface AuditEntry { id: number; ts: number; source: string; hostId?: string | null; action: string; detail: string; result: string }
+/** A command an MCP agent ran (event "agent-exec": sent on start and again when finished). */
+export interface AgentExec {
+  id: number;
+  hostId: string;
+  command: string;
+  started: number;
+  /** null while running */
+  finished: number | null;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  error: string | null;
+  truncated: boolean;
+}
 export interface Latency { hostId: string; ms: number | null; since?: number }
 export interface Probe { hostId: string; ms: number | null; via: "ssh" | "tcp"; error?: string | null }
 export interface ConnStep { hostId: string; label: string; detail?: string | null }
@@ -249,6 +263,8 @@ export const api = {
   promptList: () => invoke<PromptEvent[]>("prompt_list"),
   promptAnswer: (id: string, value: unknown) => invoke<void>("prompt_answer", { id, value }),
   auditList: (limit?: number) => invoke<AuditEntry[]>("audit_list", { limit }),
+  agentExecList: (hostId: string) => invoke<AgentExec[]>("agent_exec_list", { hostId }),
+  agentExecClear: (hostId: string) => invoke<void>("agent_exec_clear", { hostId }),
   knownHostList: () => invoke<KnownHost[]>("known_host_list"),
   knownHostDelete: (host: string, port: number) => invoke<void>("known_host_delete", { host, port }),
 

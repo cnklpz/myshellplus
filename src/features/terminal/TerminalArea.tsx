@@ -1,13 +1,16 @@
 // Terminal tabs + xterm sessions, command prediction, AI command bar.
 import {
-  Activity, ArrowRightToLine, ChevronDown, FolderOpen, ListX, PanelRight, Pencil, Plus, RotateCw, X, XCircle,
+  Activity, ArrowRightToLine, Bot, ChevronDown, Eraser, FolderOpen, ListX, PanelRight, Pencil, Plus, RotateCw, SquareTerminal, X,
+  XCircle,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import { Confirm, Empty, SearchBox } from "../../components/ui";
+import { Confirm, Empty, SearchBox, toast } from "../../components/ui";
 import { hostMenuItems, useHostDialogs } from "../hosts/hostMenu";
 import { isMobile } from "../../lib/platform";
 import { nameIsAddr, usePrivacy } from "../../lib/privacy";
-import { type TermTab, useApp } from "../../store";
+import { api, errMsg } from "../../lib/api";
+import { agentTabId, type TermTab, useApp } from "../../store";
+import { AgentLogView, installAgentTabWatcher } from "./AgentLogView";
 import { installAiPredictWatcher } from "./config";
 import { ConnectDialog } from "./ConnectDialog";
 import { type MenuItem, useContextMenu } from "./ContextMenu";
@@ -17,12 +20,14 @@ import "./terminal.css";
 
 export function TerminalArea() {
   const tabs = useApp((s) => s.tabs);
+  const agentTabs = useApp((s) => s.agentTabs);
   const activeTab = useApp((s) => s.activeTab);
   const view = useApp((s) => s.view);
   const setActiveTab = useApp((s) => s.setActiveTab);
   const [picker, setPicker] = useState(false);
 
   useEffect(() => installAiPredictWatcher(), []);
+  useEffect(() => installAgentTabWatcher(), []);
 
   const connecting = view === "terminal" ? tabs.find((t) => t.id === activeTab && t.connect) : undefined;
 
@@ -90,6 +95,17 @@ export function TerminalArea() {
     return hostMenuItems(h, { ...hostDialogs.optsFor(h), extra: own });
   };
 
+  const agentTabMenu = (hostId: string): MenuItem[] => [
+    { label: "打开终端", icon: <SquareTerminal />, onSelect: () => void openTerminal(hostId) },
+    {
+      label: "清空记录",
+      icon: <Eraser />,
+      onSelect: () => void api.agentExecClear(hostId).catch((e) => toast(errMsg(e), "error")),
+    },
+    "sep",
+    { label: "关闭", icon: <X />, onSelect: () => useApp.getState().closeAgentTab(hostId) },
+  ];
+
   const addBtn = (
     <div className="term-add">
       <button className={"icon-btn" + (picker ? " active" : "")} title="新建终端" onClick={() => setPicker(!picker)}>
@@ -111,7 +127,7 @@ export function TerminalArea() {
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tabs.length]);
+  }, [tabs.length, agentTabs.length]);
   useEffect(() => {
     if (!overflow) setListOpen(false);
   }, [overflow]);
@@ -136,6 +152,14 @@ export function TerminalArea() {
               onSelect={() => setActiveTab(t.id)}
               onClose={() => closeTab(t.id)}
               onMenu={(e) => menu.open(e, tabMenu(t))}
+            />
+          ))}
+          {agentTabs.map((h) => (
+            <AgentTabItem
+              key={h}
+              hostId={h}
+              active={agentTabId(h) === activeTab}
+              onMenu={(e) => menu.open(e, agentTabMenu(h))}
             />
           ))}
         </div>
@@ -212,8 +236,11 @@ export function TerminalArea() {
             />
           ),
         )}
+        {agentTabs.map((h) => (
+          <AgentLogView key={h} hostId={h} active={agentTabId(h) === activeTab && view === "terminal"} />
+        ))}
         {connecting?.connect && <ConnectDialog key={connecting.id + connecting.connect.started} tab={connecting} />}
-        {tabs.length === 0 && <EmptyState onNew={() => setPicker(true)} />}
+        {tabs.length === 0 && agentTabs.length === 0 && <EmptyState onNew={() => setPicker(true)} />}
       </div>
     </div>
   );
@@ -287,6 +314,49 @@ function TabItem(props: {
         onClick={(e) => {
           e.stopPropagation();
           props.onClose();
+        }}
+      >
+        <X />
+      </button>
+    </div>
+  );
+}
+
+/** Tab of a host's read-only Agent command log. */
+function AgentTabItem(props: { hostId: string; active: boolean; onMenu: (e: React.MouseEvent) => void }) {
+  const host = useApp((s) => s.hosts.find((h) => h.id === props.hostId));
+  const priv = usePrivacy();
+  const name = host ? priv.text(host.name, host.host) : "Agent";
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.active) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [props.active]);
+  const close = () => useApp.getState().closeAgentTab(props.hostId);
+  return (
+    <div
+      ref={ref}
+      className={"tab term-tab" + (props.active ? " active" : "")}
+      style={host?.color ? ({ "--host-color": host.color } as CSSProperties) : undefined}
+      title={`Agent · ${name}`}
+      onMouseDown={(e) => {
+        if (e.button === 1) e.preventDefault();
+      }}
+      onAuxClick={(e) => {
+        if (e.button === 1) close();
+      }}
+      onClick={() => useApp.getState().setActiveTab(agentTabId(props.hostId))}
+      onContextMenu={props.onMenu}
+    >
+      <Bot className="term-tab-icon" />
+      <span className="ellipsis term-tab-name">{name}</span>
+      <span className="term-tab-addr">Agent</span>
+      <span className="grow" />
+      <button
+        className="icon-btn term-tab-close"
+        title="关闭"
+        onClick={(e) => {
+          e.stopPropagation();
+          close();
         }}
       >
         <X />

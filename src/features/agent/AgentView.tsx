@@ -2,12 +2,13 @@
 import { usePrivacy } from "../../lib/privacy";
 import { Copy, Eye, EyeOff, Link, Pencil, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Empty, SearchBox, Toggle, toast } from "../../components/ui";
-import { type AgentPolicy, type AuditEntry, type McpSettings, api, errMsg } from "../../lib/api";
+import { Dialog, Empty, SearchBox, Toggle, toast } from "../../components/ui";
+import { type AgentPolicy, type AuditEntry, type Host, type McpSettings, api, errMsg } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { fmtTime } from "../../lib/format";
 import { useApp } from "../../store";
 import { copyHostAddr } from "../hosts/hostMenu";
+import { PolicyPicker } from "../hosts/PolicyPicker";
 import { useContextMenu } from "../terminal/ContextMenu";
 import "./agent.css";
 
@@ -247,18 +248,56 @@ function ToolsCard() {
 
 // ---------------------------------------------------------------- policies
 
+async function savePolicy(h: Host, agentPolicy: AgentPolicy): Promise<boolean> {
+  try {
+    await api.hostSave({ ...h, agentPolicy });
+    await useApp.getState().refreshHosts();
+    return true;
+  } catch (e) {
+    toast(errMsg(e), "error");
+    return false;
+  }
+}
+
+function PolicyDialog({ host, onClose }: { host: Host; onClose: () => void }) {
+  const priv = usePrivacy();
+  const [value, setValue] = useState<AgentPolicy>(host.agentPolicy ?? "ask");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (value === (host.agentPolicy ?? "ask")) return onClose();
+    setBusy(true);
+    const ok = await savePolicy(host, value);
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      title={`Agent 权限 · ${priv.text(host.name, host.host)}`}
+      width={420}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn primary" disabled={busy} onClick={save}>
+            保存
+          </button>
+        </>
+      }
+    >
+      <PolicyPicker value={value} onChange={setValue} />
+    </Dialog>
+  );
+}
+
 function PolicyCard() {
   const hosts = useApp((s) => s.hosts);
   const menu = useContextMenu();
   const priv = usePrivacy();
-  const setPolicy = async (h: (typeof hosts)[number], agentPolicy: AgentPolicy) => {
-    try {
-      await api.hostSave({ ...h, agentPolicy });
-      await useApp.getState().refreshHosts();
-    } catch (e) {
-      toast(errMsg(e), "error");
-    }
-  };
+  const [editing, setEditing] = useState<string | null>(null);
+  const editHost = editing ? hosts.find((h) => h.id === editing) : undefined;
+  const setPolicy = (h: Host, agentPolicy: AgentPolicy) => void savePolicy(h, agentPolicy);
   return (
     <section className="agent-sec">
       <div className="section-title">
@@ -291,16 +330,16 @@ function PolicyCard() {
                     key={h.id}
                     className="click"
                     title="编辑权限"
-                    onClick={() => useApp.getState().openEditor(h.id)}
+                    onClick={(e) => e.currentTarget.contains(e.target as Node) && setEditing(h.id)}
                     onContextMenu={(e) =>
                       menu.open(e, [
-                        { label: "编辑权限…", icon: <Pencil />, onSelect: () => useApp.getState().openEditor(h.id) },
+                        { label: "编辑权限…", icon: <Pencil />, onSelect: () => setEditing(h.id) },
                         "sep",
                         ...(Object.keys(POLICY) as AgentPolicy[]).map((k) => ({
                           label: `设为${POLICY[k].label}`,
                           icon: <ShieldCheck />,
                           disabled: (h.agentPolicy ?? "ask") === k,
-                          onSelect: () => void setPolicy(h, k),
+                          onSelect: () => setPolicy(h, k),
                         })),
                         "sep",
                         { label: "复制地址", icon: <Link />, onSelect: () => void copyHostAddr(h) },
@@ -321,6 +360,7 @@ function PolicyCard() {
         </div>
       )}
       {menu.node}
+      {editHost && <PolicyDialog key={editHost.id} host={editHost} onClose={() => setEditing(null)} />}
     </section>
   );
 }

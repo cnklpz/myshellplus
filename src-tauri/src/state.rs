@@ -22,6 +22,7 @@ pub struct Ctx {
     pub tunnels: Tunnels,
     pub transfers: Transfers,
     pub indexes: crate::predict::Indexes,
+    pub agent_log: crate::agent_log::AgentLog,
 }
 
 pub type CtxRef = Arc<Ctx>;
