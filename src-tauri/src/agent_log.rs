@@ -64,8 +64,10 @@ impl AgentLog {
         self.entries.lock().iter().filter(|e| e.host_id == host_id).cloned().collect()
     }
 
+    /// Drops the host's finished entries. Running ones stay: their `finish` must still find them,
+    /// or the tab would never learn they ended.
     pub fn clear(&self, host_id: &str) {
-        self.entries.lock().retain(|e| e.host_id != host_id);
+        self.entries.lock().retain(|e| e.host_id != host_id || e.finished.is_none());
     }
 }
 

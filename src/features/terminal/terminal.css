@@ -26,6 +26,7 @@
 .term-tab.active::before { opacity: 1; }
 .term-tab .dot { width: 6px; height: 6px; }
 .term-tab-icon { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--fg-2); }
+.term-tab.agent-glow.busy .term-tab-icon { color: var(--fg-0); }
 .term-tab-name { flex: 0 1 auto; }
 /* The address gives way first when tabs get narrow. */
 .term-tab-addr { flex: 0 100 auto; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--fg-2); }
@@ -329,3 +330,33 @@
 
 /* Mobile: tab-bar popups span the screen width under the tab bar. */
 html.mobile .host-picker, html.mobile .term-overflow { position: fixed; top: calc(var(--h-panel-head) + var(--sp-1)); left: var(--sp-3); right: var(--sp-3); width: auto; }
+
+/* ---------- Agent glow (.agent-glow.busy) ----------
+   A rotating ring in the theme's chart colors around the Agent tab and its log view while an agent
+   command runs; the view also gets a soft inner halo fading in from its edges. Mask gradients only
+   supply alpha. */
+@property --agent-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes agent-spin { to { --agent-angle: 360deg; } }
+.agent-glow::after,
+.term-view.agent-glow::before {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  border-radius: inherit; padding: var(--sp-half);
+  background: conic-gradient(from var(--agent-angle),
+    var(--chart-1), var(--chart-2), var(--chart-3), var(--chart-4), var(--chart-1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 0.4s;
+  animation: agent-spin 2.4s linear infinite paused;
+}
+.term-view.agent-glow::before {
+  padding: 0;
+  -webkit-mask:
+    linear-gradient(to right, #000, transparent var(--sp-4)), linear-gradient(to left, #000, transparent var(--sp-4)),
+    linear-gradient(to bottom, #000, transparent var(--sp-4)), linear-gradient(to top, #000, transparent var(--sp-4));
+  -webkit-mask-composite: source-over; mask-composite: add;
+}
+.agent-glow.busy::after { opacity: 1; animation-play-state: running; }
+.term-view.agent-glow.busy::before { opacity: 0.3; animation-play-state: running; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-glow.busy::after, .term-view.agent-glow.busy::before { animation-play-state: paused; }
+}

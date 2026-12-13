@@ -9,7 +9,7 @@ import { hostMenuItems, useHostDialogs } from "../hosts/hostMenu";
 import { isMobile } from "../../lib/platform";
 import { nameIsAddr, usePrivacy } from "../../lib/privacy";
 import { api, errMsg } from "../../lib/api";
-import { agentTabId, type TermTab, useApp } from "../../store";
+import { AGENT_TAB, type TermTab, useApp } from "../../store";
 import { AgentLogView, installAgentTabWatcher } from "./AgentLogView";
 import { installAiPredictWatcher } from "./config";
 import { ConnectDialog } from "./ConnectDialog";
@@ -20,7 +20,7 @@ import "./terminal.css";
 
 export function TerminalArea() {
   const tabs = useApp((s) => s.tabs);
-  const agentTabs = useApp((s) => s.agentTabs);
+  const agentHost = useApp((s) => s.agentHost);
   const activeTab = useApp((s) => s.activeTab);
   const view = useApp((s) => s.view);
   const setActiveTab = useApp((s) => s.setActiveTab);
@@ -103,7 +103,7 @@ export function TerminalArea() {
       onSelect: () => void api.agentExecClear(hostId).catch((e) => toast(errMsg(e), "error")),
     },
     "sep",
-    { label: "关闭", icon: <X />, onSelect: () => useApp.getState().closeAgentTab(hostId) },
+    { label: "关闭", icon: <X />, onSelect: () => useApp.getState().closeAgentTab() },
   ];
 
   const addBtn = (
@@ -127,7 +127,7 @@ export function TerminalArea() {
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tabs.length, agentTabs.length]);
+  }, [tabs.length, agentHost]);
   useEffect(() => {
     if (!overflow) setListOpen(false);
   }, [overflow]);
@@ -154,14 +154,13 @@ export function TerminalArea() {
               onMenu={(e) => menu.open(e, tabMenu(t))}
             />
           ))}
-          {agentTabs.map((h) => (
+          {agentHost && (
             <AgentTabItem
-              key={h}
-              hostId={h}
-              active={agentTabId(h) === activeTab}
-              onMenu={(e) => menu.open(e, agentTabMenu(h))}
+              hostId={agentHost}
+              active={activeTab === AGENT_TAB}
+              onMenu={(e) => menu.open(e, agentTabMenu(agentHost))}
             />
-          ))}
+          )}
         </div>
         {overflow && (
           <div className="term-add">
@@ -236,11 +235,9 @@ export function TerminalArea() {
             />
           ),
         )}
-        {agentTabs.map((h) => (
-          <AgentLogView key={h} hostId={h} active={agentTabId(h) === activeTab && view === "terminal"} />
-        ))}
+        {agentHost && <AgentLogView hostId={agentHost} active={activeTab === AGENT_TAB && view === "terminal"} />}
         {connecting?.connect && <ConnectDialog key={connecting.id + connecting.connect.started} tab={connecting} />}
-        {tabs.length === 0 && agentTabs.length === 0 && <EmptyState onNew={() => setPicker(true)} />}
+        {tabs.length === 0 && !agentHost && <EmptyState onNew={() => setPicker(true)} />}
       </div>
     </div>
   );
@@ -322,29 +319,30 @@ function TabItem(props: {
   );
 }
 
-/** Tab of a host's read-only Agent command log. */
+/** The Agent log tab: follows the host the agent is working on; glows while a command runs. */
 function AgentTabItem(props: { hostId: string; active: boolean; onMenu: (e: React.MouseEvent) => void }) {
   const host = useApp((s) => s.hosts.find((h) => h.id === props.hostId));
+  const busy = useApp((s) => (s.agentRunning[props.hostId] ?? 0) > 0);
   const priv = usePrivacy();
   const name = host ? priv.text(host.name, host.host) : "Agent";
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (props.active) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [props.active]);
-  const close = () => useApp.getState().closeAgentTab(props.hostId);
+  const close = () => useApp.getState().closeAgentTab();
   return (
     <div
       ref={ref}
-      className={"tab term-tab" + (props.active ? " active" : "")}
+      className={"tab term-tab agent-glow" + (props.active ? " active" : "") + (busy ? " busy" : "")}
       style={host?.color ? ({ "--host-color": host.color } as CSSProperties) : undefined}
-      title={`Agent · ${name}`}
+      title={`Agent · ${name}${busy ? " · 执行中" : ""}`}
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault();
       }}
       onAuxClick={(e) => {
         if (e.button === 1) close();
       }}
-      onClick={() => useApp.getState().setActiveTab(agentTabId(props.hostId))}
+      onClick={() => useApp.getState().setActiveTab(AGENT_TAB)}
       onContextMenu={props.onMenu}
     >
       <Bot className="term-tab-icon" />
