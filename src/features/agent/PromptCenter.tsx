@@ -1,4 +1,5 @@
 // Dialogs for backend prompts: host key confirmation and agent approvals.
+// A backdrop click does not close them: closing answers "reject", so only the buttons, the close button or Esc do.
 // Pending prompts are re-fetched on mount, so a webview reload doesn't lose them.
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { ShieldAlert } from "lucide-react";
@@ -107,6 +108,7 @@ function HostKeyDialog(props: { ev: PromptEvent<HostKeyPrompt>; more: number; on
     <Dialog
       title={d.changed ? `主机密钥已改变 · ${addr}` : `首次连接 · ${addr}`}
       width={520}
+      backdropClose={false}
       onClose={() => props.onAnswer(false)}
       footer={
         <>
@@ -164,6 +166,7 @@ function AgentDialog(props: { ev: PromptEvent<AgentPrompt>; more: number; onAnsw
         </span>
       }
       width={560}
+      backdropClose={false}
       onClose={() => props.onAnswer({ approve: false })}
       footer={
         <>

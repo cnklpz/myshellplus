@@ -82,6 +82,8 @@ export function Dialog(props: {
   footer?: ReactNode;
   /** Extra class on the overlay, e.g. for a custom enter/leave animation. */
   className?: string;
+  /** false: a click on the backdrop does nothing (for prompts that need an explicit answer). */
+  backdropClose?: boolean;
   children: ReactNode;
 }) {
   const hidden = useContext(HiddenContext);
@@ -93,7 +95,7 @@ export function Dialog(props: {
     <div
       className={"overlay" + (full ? " full" : "") + (props.className ? " " + props.className : "")}
       style={hidden ? { display: "none" } : undefined}
-      onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && props.backdropClose !== false && props.onClose()}
     >
       <div className={"dialog" + (full ? " full" : "")} style={full ? undefined : { width }}>
         <DialogHeader title={props.title} onClose={props.onClose} />
