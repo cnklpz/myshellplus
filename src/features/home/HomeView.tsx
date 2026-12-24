@@ -19,7 +19,7 @@ import { DiagnoseDialog } from "../diagnostics/connLog";
 import { GroupTabs } from "./GroupTabs";
 import { api, errMsg, type Host } from "../../lib/api";
 import { useApp } from "../../store";
-import { openTerminal } from "../terminal/open";
+import { showTerminal } from "../terminal/open";
 import { ContextMenu } from "../terminal/ContextMenu";
 import { hostMenuItems } from "../hosts/hostMenu";
 import "./home.css";
@@ -194,7 +194,7 @@ export function HomeView() {
           <Stat value={hosts.length} label="服务器" />
           <Stat value={connected} label="已连接" />
           <Stat value={tabs.length} label="终端" />
-          <Stat value={tunnels} label="运行中隧道" />
+          <Stat value={tunnels} label="运行中隧道" onClick={() => useApp.getState().setModal("tunnels")} />
         </div>
 
         {groupTabs.length > 1 && (
@@ -259,12 +259,18 @@ export function HomeView() {
   );
 }
 
-function Stat(props: { value: number | null; label: string }) {
-  return (
-    <div className="home-stat">
+function Stat(props: { value: number | null; label: string; onClick?: () => void }) {
+  const body = (
+    <>
       <span className="stat-value">{props.value ?? "—"}</span>
       <span className="stat-label">{props.label}</span>
-    </div>
+    </>
+  );
+  if (!props.onClick) return <div className="home-stat">{body}</div>;
+  return (
+    <button className="home-stat link" onClick={props.onClick}>
+      {body}
+    </button>
   );
 }
 
@@ -334,8 +340,8 @@ function fmtWhen(ms: number): string {
   return d.toDateString() === new Date().toDateString() ? hm : `${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
 }
 
-/** Last failed connect, kept until the host connects again; click to dismiss. */
-function FailMark({ hostId }: { hostId: string }) {
+/** Last failed connect, kept until the host connects again or it is dismissed; click for the reason. */
+function FailMark({ hostId, onOpen }: { hostId: string; onOpen: () => void }) {
   const fail = useApp((s) => s.failures[hostId]);
   const priv = usePrivacy();
   if (!fail) return null;
@@ -347,12 +353,15 @@ function FailMark({ hostId }: { hostId: string }) {
     api.connFailureDismiss(hostId).catch(() => {});
   };
   return (
-    <button className="home-fail" title={`${priv.hostText(fail.error, hostId)}
-点击忽略`} onClick={dismiss} onDoubleClick={(e) => e.stopPropagation()}>
-      <span className="dot err" />
-      <span className="ellipsis grow">上次连接失败 · {fmtWhen(fail.at)}</span>
-      <X className="home-fail-x" />
-    </button>
+    <div className="home-fail" onDoubleClick={(e) => e.stopPropagation()}>
+      <button className="home-fail-main" title={priv.hostText(fail.error, hostId)} onClick={onOpen}>
+        <span className="dot err" />
+        <span className="ellipsis grow">上次连接失败 · {fmtWhen(fail.at)}</span>
+      </button>
+      <button className="icon-btn sm" title="忽略" onClick={dismiss}>
+        <X />
+      </button>
+    </div>
   );
 }
 
@@ -374,7 +383,7 @@ function HostCard({ host: h, os, onDelete }: { host: Host; os: string | undefine
     <div
       className="home-card"
       // The card's dialogs are portaled but still bubble here: only react to the card's own DOM.
-      onDoubleClick={(e) => e.currentTarget.contains(e.target as Node) && openTerminal(h.id)}
+      onDoubleClick={(e) => e.currentTarget.contains(e.target as Node) && showTerminal(h.id)}
       onContextMenu={(e) => {
         if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
         e.preventDefault();
@@ -426,7 +435,7 @@ function HostCard({ host: h, os, onDelete }: { host: Host; os: string | undefine
         </div>
       )}
 
-      <FailMark hostId={h.id} />
+      <FailMark hostId={h.id} onOpen={() => setDiagnosing(true)} />
 
       <div className={"home-notes ellipsis" + (note ? "" : " is-empty")} title={note ? h.notes : undefined}>
         {note || "暂无备注"}
@@ -444,7 +453,7 @@ function HostCard({ host: h, os, onDelete }: { host: Host; os: string | undefine
         <div className="home-tags-empty">无标签</div>
       )}
 
-      <button className="btn home-connect" onClick={() => openTerminal(h.id)} onDoubleClick={stop}>
+      <button className="btn home-connect" onClick={() => showTerminal(h.id)} onDoubleClick={stop}>
         <Zap /> 快速连接
       </button>
 

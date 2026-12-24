@@ -403,7 +403,7 @@ pub struct TransferInfo {
 }
 
 impl TransferInfo {
-    fn active(&self) -> bool {
+    pub fn active(&self) -> bool {
         self.state == "running" || self.state == "queued"
     }
 }

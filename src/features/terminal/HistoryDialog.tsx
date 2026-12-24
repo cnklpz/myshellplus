@@ -2,7 +2,7 @@
 import { Copy, CornerDownLeft, Play, Search, Star, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Select } from "../../components/Select";
-import { Dialog, Empty, SearchBox, toast } from "../../components/ui";
+import { Dialog, Empty, SearchBox, toast, useDirty } from "../../components/ui";
 import { api, errMsg, type HistoryHit } from "../../lib/api";
 import { termBus } from "../../lib/termBus";
 import { type TermTab, useApp } from "../../store";
@@ -158,7 +158,7 @@ export function HistoryDialog(props: { tab: TermTab; onClose: () => void }) {
           />
           <div className="seg">
             <button className={scope === "host" ? "on" : ""} onClick={() => setScopePref("host")}>
-              本机
+              当前
             </button>
             <button className={scope === "all" ? "on" : ""} onClick={() => setScopePref("all")}>
               全部
@@ -229,6 +229,7 @@ export function SaveSnippetDialog(props: { text: string; hostId: string; onClose
   const [name, setName] = useState(() => firstLine.slice(0, 24).trim());
   const [command, setCommand] = useState(() => props.text.trim());
   const [busy, setBusy] = useState(false);
+  const dirty = useDirty([name, command, scopeHost]);
 
   const save = async () => {
     if (!name.trim() || !command.trim() || busy) return;
@@ -248,6 +249,7 @@ export function SaveSnippetDialog(props: { text: string; hostId: string; onClose
       title="加入命令"
       width={520}
       onClose={props.onClose}
+      dirty={dirty}
       footer={
         <>
           <button className="btn ghost" onClick={props.onClose}>

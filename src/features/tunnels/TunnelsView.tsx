@@ -2,7 +2,7 @@
 import { Copy, CopyPlus, Network, Pencil, Play, Plus, Power, Square, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Select } from "../../components/Select";
-import { Confirm, Dialog, Empty, Field, Toggle, toast } from "../../components/ui";
+import { Confirm, Dialog, Empty, Field, Toggle, toast, useDirty } from "../../components/ui";
 import { api, errMsg, type TunnelDef, type TunnelStatus } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { useTauriEvent } from "../../lib/events";
@@ -30,7 +30,7 @@ export function TunnelsView() {
   const panelHostId = useApp((s) => s.panelHostId);
   /** The host of the current SSH tab, if it still exists. */
   const curHost = panelHostId && hosts.some((h) => h.id === panelHostId) ? panelHostId : null;
-  const [scope, setScope] = useState<"all" | "host">("host");
+  const [scope, setScope] = useState<"all" | "host">("all");
   const [list, setList] = useState<TunnelDef[] | null>(null);
   const [status, setStatus] = useState<Record<string, TunnelStatus>>({});
   const [editing, setEditing] = useState<Partial<TunnelDef> | null>(null);
@@ -247,6 +247,7 @@ function TunnelEditor(props: { initial: Partial<TunnelDef>; onClose: () => void;
   const [targetPort, setTargetPort] = useState(String(init.targetPort ?? ""));
   const [autoStart, setAutoStart] = useState(!!init.autoStart);
   const [saving, setSaving] = useState(false);
+  const dirty = useDirty([name, hostId, kind, bindAddr, bindPort, targetHost, targetPort, autoStart]);
 
   const needTarget = kind !== "dynamic";
   const errors: string[] = [];
@@ -292,6 +293,7 @@ function TunnelEditor(props: { initial: Partial<TunnelDef>; onClose: () => void;
       title={init.id ? "编辑隧道" : "新建隧道"}
       width={560}
       onClose={props.onClose}
+      dirty={dirty}
       footer={
         <>
           {errors.length > 0 && <span className="grow ellipsis tn-foot-err">{errors[0]}</span>}

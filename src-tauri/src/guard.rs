@@ -506,6 +506,8 @@ pub async fn authorize(ctx: &Ctx, host: &Host, kind: Kind<'_>) -> Result<()> {
         }
         ("auto", Kind::Command(c)) | ("auto", Kind::TerminalInput(c)) => is_dangerous(c),
         ("auto", _) => None,
+        // Never asks, not even for dangerous commands; still audited below.
+        ("full", _) => None,
         _ => Some("该服务器要求每次操作都需确认".into()),
     };
     if let Some(reason) = ask_reason {

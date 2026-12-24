@@ -4,7 +4,7 @@ import { Markdown } from "../../components/Markdown";
 import { api, errMsg, type NlCommand } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 
-/** Ctrl+K: natural language -> command. */
+/** Ctrl+Shift+A: natural language -> command. */
 export function AiBar(props: {
   hostId: string;
   onClose: () => void;

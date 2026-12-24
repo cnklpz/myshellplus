@@ -3,6 +3,7 @@ mod agent_log;
 mod ai;
 mod applog;
 mod batch;
+mod close_guard;
 mod db;
 mod error;
 mod guard;
@@ -115,9 +116,8 @@ fn apply_secret(ctx: &Ctx, slot: &mut Option<String>, value: Option<String>) -> 
     Ok(())
 }
 
-/// `password` / `proxy_password`: Some(non-empty) sets a new one, Some("") clears it, None keeps it.
-#[tauri::command]
-fn host_save(ctx: S, mut host: Host, password: Option<String>, proxy_password: Option<String>) -> CmdResult<Host> {
+/// Validate a host from the editor and point it at its stored secrets.
+fn prepare_host(ctx: &Ctx, host: &mut Host) -> CmdResult<()> {
     if host.name.trim().is_empty() {
         host.name = host.host.clone();
     }
@@ -129,13 +129,20 @@ fn host_save(ctx: S, mut host: Host, password: Option<String>, proxy_password: O
     if host.proxy_enabled && (host.proxy_host.is_empty() || host.proxy_port == 0) {
         bail_msg!("代理地址或端口无效");
     }
-    ssh::validate_jump_chain(&ctx.db, &host)?;
+    ssh::validate_jump_chain(&ctx.db, host)?;
     if !host.id.is_empty()
         && let Ok(old) = ctx.db.get_host(&host.id)
     {
         host.password_secret = old.password_secret;
         host.proxy_secret = old.proxy_secret;
     }
+    Ok(())
+}
+
+/// `password` / `proxy_password`: Some(non-empty) sets a new one, Some("") clears it, None keeps it.
+#[tauri::command]
+fn host_save(ctx: S, mut host: Host, password: Option<String>, proxy_password: Option<String>) -> CmdResult<Host> {
+    prepare_host(&ctx, &mut host)?;
     apply_secret(&ctx, &mut host.password_secret, password)?;
     apply_secret(&ctx, &mut host.proxy_secret, proxy_password)?;
     Ok(ctx.db.save_host(host)?)
@@ -276,6 +283,15 @@ async fn op_create_login(
 #[tauri::command]
 async fn conn_connect(ctx: S<'_>, host_id: String) -> CmdResult<()> {
     ssh::get_conn(ctx.inner().clone(), host_id).await?;
+    Ok(())
+}
+
+/// Try unsaved settings from the host editor; same password arguments as `host_save`, nothing is stored.
+#[tauri::command]
+async fn conn_test(ctx: S<'_>, mut host: Host, password: Option<String>, proxy_password: Option<String>) -> CmdResult<()> {
+    prepare_host(&ctx, &mut host)?;
+    let creds = ssh::Creds { password: password.map(Into::into), proxy_password: proxy_password.map(Into::into) };
+    ssh::test_connect(ctx.inner().clone(), host, creds).await?;
     Ok(())
 }
 
@@ -734,6 +750,12 @@ fn ui_heartbeat() {
     watchdog::beat();
 }
 
+/// The user answered "取消" to the quit question.
+#[tauri::command]
+fn close_cancel() {
+    close_guard::reset();
+}
+
 const LOCAL_FILE_MAX: u64 = 2 * 1024 * 1024;
 
 /// Read a small local text file chosen by the user (key files, configs).
@@ -904,12 +926,18 @@ pub fn run() {
                 && let Some(ctx) = webview.app_handle().try_state::<CtxRef>()
             {
                 monitor::reset_ui(ctx.inner());
+                close_guard::reset();
             }
         })
         // The hidden switcher window must not keep the app alive.
         .on_window_event(|w, e| {
-            if w.label() == "main" && matches!(e, tauri::WindowEvent::Destroyed) {
-                w.app_handle().exit(0);
+            if w.label() != "main" {
+                return;
+            }
+            match e {
+                tauri::WindowEvent::CloseRequested { api, .. } if close_guard::hold(w.app_handle()) => api.prevent_close(),
+                tauri::WindowEvent::Destroyed => w.app_handle().exit(0),
+                _ => {}
             }
         })
         .setup(move |app| {
@@ -980,7 +1008,7 @@ pub fn run() {
             vault_status, vault_setup, vault_disable_password, vault_unlock, vault_lock, vault_remember, vault_change_password,
             host_list, host_save, host_delete, key_list, key_import, key_generate, key_delete,
             agent_keys, op_status, op_items, op_item, op_vaults, op_create_ssh_key, op_create_login,
-            conn_connect, conn_disconnect, conn_list, conn_failures, conn_failure_dismiss, conn_latency, host_probe, host_os_map,
+            conn_connect, conn_test, conn_disconnect, conn_list, conn_failures, conn_failure_dismiss, conn_latency, host_probe, host_os_map,
             term_open, term_attach, term_write, term_resize, term_close, term_list, term_cwd, history_record, history_list, history_delete, exec_run,
             monitor_subscribe, monitor_unsubscribe,
             sftp_list, sftp_read, sftp_write, sftp_mkdir, sftp_rename, sftp_remove, sftp_chmod,
@@ -991,7 +1019,7 @@ pub fn run() {
             predict_local, predict_warm, predict_path, predict_ai, ai_nl2cmd, ai_explain, ai_chat, ai_settings_get, ai_settings_save,
             mcp_settings_get, mcp_settings_save, mcp_new_token, mcp_write_codex, prompt_list, prompt_answer, audit_list, agent_exec_list, agent_exec_clear, known_host_list, known_host_delete,
             import_default_path, import_preview, import_apply, export_backup,
-            ui_heartbeat, local_read_text, local_write_text,
+            ui_heartbeat, close_cancel, local_read_text, local_write_text,
             log_write, log_events, log_dir, log_export, conn_log_export, conn_diagnose,
             hotkey_get, hotkey_save, hotkey_suspend, switcher_pending, switcher_present, switcher_hide, switcher_pick,
         ])

@@ -115,6 +115,7 @@ export function KeyManager(props: { onClose: () => void; onChanged?: (keys: KeyE
         title={mode === "list" ? "密钥" : mode === "generate" ? "生成密钥" : "导入密钥"}
         width={560}
         onClose={deleting ? () => {} : props.onClose}
+        dirty={mode !== "list" && !created && !!(name || priv || pass)}
         footer={footer}
       >
         {mode === "list" &&

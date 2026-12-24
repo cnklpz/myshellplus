@@ -20,6 +20,7 @@ use serde::Serialize;
 use serde_json::json;
 use tauri::Emitter;
 use tokio::io::{AsyncRead, AsyncWrite};
+use zeroize::Zeroizing;
 
 use crate::db::{Db, Host};
 use crate::state::Ctx;
@@ -301,13 +302,18 @@ fn get_conn_chain(ctx: Arc<Ctx>, host_id: String, mut chain: Vec<String>) -> Box
         }
         emit_state(&ctx, &host_id, "connecting", None);
         let target = crate::applog::conn_target(&host_id);
-        match ctx.db.get_host(&host_id) {
+        let host = ctx.db.get_host(&host_id);
+        match &host {
             Ok(h) => log::info!(target: &target, "开始连接 {}@{}:{} 认证={}", h.username, h.host, h.port, h.auth_type),
             Err(_) => log::info!(target: &target, "开始连接"),
         }
         let started = std::time::Instant::now();
         chain.push(host_id.clone());
-        match connect(ctx.clone(), &host_id, &chain).await {
+        let result = match host {
+            Ok(h) => connect(ctx.clone(), h, Creds::default(), &chain).await,
+            Err(e) => Err(e),
+        };
+        match result {
             Ok(c) => {
                 log::info!(target: &target, "连接成功 {}ms", started.elapsed().as_millis());
                 ctx.pool.conns.lock().insert(host_id.clone(), c.clone());
@@ -521,8 +527,33 @@ fn spawn_watch(ctx: Arc<Ctx>, c: Arc<Conn>) {
     });
 }
 
-async fn connect(ctx: Arc<Ctx>, host_id: &str, chain: &[String]) -> Result<Arc<Conn>> {
-    let host = ctx.db.get_host(host_id)?;
+/// Credentials typed in the host editor but not saved yet: Some("") = none, None = the saved one.
+#[derive(Default)]
+pub struct Creds {
+    pub password: Option<Zeroizing<String>>,
+    pub proxy_password: Option<Zeroizing<String>>,
+}
+
+fn credential(ctx: &Ctx, typed: Option<&Zeroizing<String>>, saved: Option<&str>) -> Result<Option<Zeroizing<String>>> {
+    match typed {
+        Some(p) => Ok((!p.is_empty()).then(|| p.clone())),
+        None => saved.map(|id| ctx.vault.get(id)).transpose(),
+    }
+}
+
+/// Connect with settings that are not saved, then hang up. Nothing is stored except a host key the
+/// user accepts, and the host's own pooled connection is neither used nor touched.
+pub async fn test_connect(ctx: Arc<Ctx>, mut host: Host, creds: Creds) -> Result<()> {
+    // The real id keeps jump-host loops detectable; steps and logs go under a throwaway id so they
+    // don't show up in a terminal tab that is connecting to the same host.
+    let chain = [std::mem::replace(&mut host.id, format!("test-{}", crate::util::new_id()))];
+    let c = connect(ctx, host, creds, &chain).await?;
+    let _ = c.handle.disconnect(russh::Disconnect::ByApplication, "", "zh").await;
+    Ok(())
+}
+
+async fn connect(ctx: Arc<Ctx>, host: Host, creds: Creds, chain: &[String]) -> Result<Arc<Conn>> {
+    let host_id = host.id.as_str();
     let config = Arc::new(client::Config {
         keepalive_interval: Some(Duration::from_secs(20)),
         keepalive_max: 3,
@@ -566,10 +597,7 @@ async fn connect(ctx: Arc<Ctx>, host_id: &str, chain: &[String]) -> Result<Arc<C
             emit_step(&ctx, host_id, "连接代理", Some(format!("{ph}:{pp}")));
             let mut tcp = tokio::net::TcpStream::connect((ph, pp)).await.context("无法连接代理")?;
             let _ = tcp.set_nodelay(true);
-            let pass = match &host.proxy_secret {
-                Some(id) => Some(ctx.vault.get(id)?),
-                None => None,
-            };
+            let pass = credential(&ctx, creds.proxy_password.as_ref(), host.proxy_secret.as_deref())?;
             let user = host.proxy_user.trim();
             let auth = (!user.is_empty()).then(|| (user, pass.as_ref().map(|p| p.as_str()).unwrap_or("")));
             emit_step(&ctx, host_id, "经代理连接目标", Some(format!("{}:{}", host.host, host.port)));
@@ -612,7 +640,7 @@ async fn connect(ctx: Arc<Ctx>, host_id: &str, chain: &[String]) -> Result<Arc<C
         .with_context(unreachable)?;
 
     let auth_limit = if host.auth_type == "agent" { AGENT_AUTH_TIMEOUT } else { AUTH_TIMEOUT };
-    timeout_excluding_user(auth_limit, &wait, authenticate(&ctx, &host, &mut handle))
+    timeout_excluding_user(auth_limit, &wait, authenticate(&ctx, &host, &creds, &mut handle))
         .await
         .ok_or_else(|| anyhow!("身份认证超时"))??;
 
@@ -627,7 +655,7 @@ async fn connect(ctx: Arc<Ctx>, host_id: &str, chain: &[String]) -> Result<Arc<C
     }))
 }
 
-async fn authenticate(ctx: &Ctx, host: &Host, handle: &mut Handle<ClientHandler>) -> Result<()> {
+async fn authenticate(ctx: &Ctx, host: &Host, creds: &Creds, handle: &mut Handle<ClientHandler>) -> Result<()> {
     match host.auth_type.as_str() {
         "key" => {
             let kid = host.key_id.as_deref().ok_or_else(|| anyhow!("未选择密钥"))?;
@@ -677,8 +705,8 @@ async fn authenticate(ctx: &Ctx, host: &Host, handle: &mut Handle<ClientHandler>
             bail!("Agent 密钥认证失败");
         }
         _ => {
-            let sid = host.password_secret.as_deref().ok_or_else(|| anyhow!("未设置密码"))?;
-            let pw = ctx.vault.get(sid)?;
+            let pw = credential(ctx, creds.password.as_ref(), host.password_secret.as_deref())?
+                .ok_or_else(|| anyhow!("未设置密码"))?;
             emit_step(ctx, &host.id, "身份认证", Some(format!("{} · 密码", host.username)));
             let r = handle.authenticate_password(&host.username, pw.as_str()).await?;
             if r.success() {

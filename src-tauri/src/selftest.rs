@@ -15,7 +15,7 @@ use crate::db::{Host, TunnelDef};
 use crate::mcp::{McpServer, McpSettings};
 use crate::ssh::{exec, get_conn};
 use crate::state::Ctx;
-use crate::{importer, mcp, monitor, term, transfer, tunnel};
+use crate::{importer, mcp, monitor, ssh, term, transfer, tunnel};
 
 pub async fn run(ctx: Arc<Ctx>, server: Arc<McpServer>, spec: String) -> bool {
     // Auto-accept prompts (host key, agent approvals) like a user clicking "allow".
@@ -102,6 +102,23 @@ pub async fn run(ctx: Arc<Ctx>, server: Arc<McpServer>, spec: String) -> bool {
         get_conn(ctx.clone(), host_id.clone()).await?;
         let known = ctx.db.known_host(&h, port)?.ok_or_else(|| anyhow!("host key not stored"))?;
         Ok::<_, anyhow::Error>(format!("{} {}", known.0, known.1))
+    });
+
+    step!("test unsaved settings", async {
+        let saved = ctx.db.get_host(&host_id)?;
+        let creds = |p: &str| ssh::Creds { password: Some(p.to_string().into()), ..Default::default() };
+        let mut fresh = saved.clone();
+        fresh.id = String::new();
+        fresh.password_secret = None;
+        ssh::test_connect(ctx.clone(), fresh, creds(&pass)).await?;
+        if ssh::test_connect(ctx.clone(), saved.clone(), creds("definitely-wrong")).await.is_ok() {
+            bail!("typed password was ignored");
+        }
+        ssh::test_connect(ctx.clone(), saved, ssh::Creds::default()).await?;
+        if ctx.db.list_hosts()?.len() != 1 || ctx.pool.connected_ids().len() != 1 || !ssh::failures(&ctx).is_empty() {
+            bail!("the test left something behind");
+        }
+        Ok::<_, anyhow::Error>("ok".to_string())
     });
 
     step!("exec", async {

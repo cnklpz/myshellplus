@@ -348,6 +348,11 @@ html.mobile .host-picker, html.mobile .term-overflow { position: fixed; top: cal
   opacity: 0; transition: opacity 0.4s;
   animation: agent-spin 2.4s linear infinite paused;
 }
+/* Follow the rounded bottom of the .main card (it clips), and leave the tab's bottom open so it
+   sits on the view's top edge like the folder tab it is. */
+.term-view.agent-glow { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+html.mobile .term-view.agent-glow { border-radius: 0; }
+.term-tab.agent-glow::after { padding-bottom: 0; }
 .term-view.agent-glow::before {
   padding: 0;
   -webkit-mask:

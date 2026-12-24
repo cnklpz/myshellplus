@@ -15,7 +15,7 @@ import { onThemeChange, termTheme } from "../../lib/themes";
 import { useApp } from "../../store";
 import { savedFontSize, TERM_OPTIONS } from "./config";
 import { useContextMenu } from "./ContextMenu";
-import { openTerminal } from "./open";
+import { showTerminal } from "./open";
 
 const DIM = "\x1b[2m";
 const BOLD = "\x1b[1m";
@@ -127,7 +127,7 @@ class Writer {
 
   private async header(e: AgentExec, cont: boolean, type: boolean) {
     this.write(`${DIM}[${clock(e.started)}] Agent${cont ? "（续）" : ""}${RESET} ${BOLD}${CYAN}$${RESET} ${BOLD}`);
-    const cmd = crlf(e.command);
+    const cmd = crlf(e.command.trimEnd()); // agents often end it with a newline: no blank line under it
     if (type) {
       const chars = Array.from(cmd);
       const step = Math.max(1, Math.ceil(chars.length / TYPE_FRAMES));
@@ -305,7 +305,7 @@ export function AgentLogView({ hostId, active }: { hostId: string; active: boole
           menu.open(e, [
             { label: "复制", icon: <Copy />, hint: "Ctrl+Shift+C", disabled: !termRef.current?.hasSelection(), onSelect: copySel },
             "sep",
-            { label: "打开终端", icon: <SquareTerminal />, onSelect: () => void openTerminal(hostId) },
+            { label: "打开终端", icon: <SquareTerminal />, onSelect: () => void showTerminal(hostId) },
             { label: "清空记录", icon: <Eraser />, disabled: count === 0, onSelect: () => void clear() },
             "sep",
             { label: "关闭", icon: <X />, onSelect: () => useApp.getState().closeAgentTab() },
@@ -316,7 +316,7 @@ export function AgentLogView({ hostId, active }: { hostId: string; active: boole
         {count === 0 && <Empty sm className="term-empty" text="暂无 Agent 命令" />}
       </div>
       <div className="term-toolbar">
-        <button className="term-tool" onClick={() => void openTerminal(hostId)}>
+        <button className="term-tool" onClick={() => void showTerminal(hostId)}>
           <SquareTerminal />
           打开终端
         </button>

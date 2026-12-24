@@ -25,7 +25,7 @@ import { GroupTabs } from "../home/GroupTabs";
 import { useHostMenu } from "../hosts/hostMenu";
 import { useContextMenu } from "../terminal/ContextMenu";
 import { Sparkline } from "../monitor/Sparkline";
-import { openTerminal } from "../terminal/open";
+import { showTerminal } from "../terminal/open";
 import {
   type BulkState,
   connectHosts,
@@ -516,7 +516,7 @@ function HostActions({ row }: { row: Row }) {
       <button
         className="icon-btn"
         title="打开终端"
-        onClick={() => openTerminal(id)}
+        onClick={() => showTerminal(id)}
       >
         <SquareTerminal />
       </button>
@@ -551,7 +551,7 @@ function Tile({ row, prefs }: { row: Row; prefs: OverviewPrefs }) {
         className={
           "ov-tile" + (s ? "" : " off") + (row.status === "alert" ? " alert" : "")
         }
-        onDoubleClick={() => openTerminal(h.id)}
+        onDoubleClick={() => showTerminal(h.id)}
         onContextMenu={(e) => menu.open(e, h)}
       >
         <div className="ov-tile-head">
@@ -723,7 +723,7 @@ function ListTable({ rows, prefs }: { rows: Row[]; prefs: OverviewPrefs }) {
               <tr
                 key={r.host.id}
                 className={s ? "" : "off"}
-                onDoubleClick={() => openTerminal(r.host.id)}
+                onDoubleClick={() => showTerminal(r.host.id)}
                 onContextMenu={(e) => menu.open(e, r.host)}
               >
                 <td>

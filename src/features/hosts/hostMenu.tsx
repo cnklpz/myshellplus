@@ -1,6 +1,6 @@
 // Host right-click menu, shared by the sidebar host rows, the home host cards, the overview and the
 // terminal tabs, so every place lists the same items in the same order.
-import { CopyPlus, Gauge, Link, Pencil, Plug, SquareTerminal, Stethoscope, Trash2, Unplug } from "lucide-react";
+import { CopyPlus, Gauge, Link, Pencil, Plug, SquarePlus, SquareTerminal, Stethoscope, Trash2, Unplug } from "lucide-react";
 import { type MouseEvent as ReactMouseEvent, useState } from "react";
 import { Confirm, toast } from "../../components/ui";
 import { api, errMsg, type Host } from "../../lib/api";
@@ -9,7 +9,7 @@ import { useApp } from "../../store";
 import { usePrivacy } from "../../lib/privacy";
 import { DiagnoseDialog } from "../diagnostics/connLog";
 import { ContextMenu, type MenuItem } from "../terminal/ContextMenu";
-import { openTerminal } from "../terminal/open";
+import { openTerminal, showTerminal } from "../terminal/open";
 import { probeHosts } from "../home/probe";
 
 /** "user@host" plus ":port" when it is not 22. */
@@ -38,7 +38,7 @@ function run(fn: () => unknown) {
 
 /** Place-specific items, appended to the matching group of the shared menu. */
 export interface HostMenuExtra {
-  /** After 打开终端 / 连接. */
+  /** After 打开终端 / 新建终端 / 连接. */
   open?: MenuItem[];
   /** After 编辑 / 创建副本 / 复制地址. */
   edit?: MenuItem[];
@@ -58,13 +58,16 @@ export function hostMenuItems(
     onDelete: () => void;
     /** Show the sidebar's list shortcuts (Enter / Delete) as hints. */
     listKeys?: boolean;
+    /** What 打开终端 does (default: switch to the host's terminal, or open one). */
+    onOpen?: () => void;
     extra?: HostMenuExtra;
   },
 ): MenuItem[] {
   const up = opts.state === "connected" || opts.state === "connecting";
   const x = opts.extra ?? {};
   return [
-    { label: "打开终端", icon: <SquareTerminal />, hint: opts.listKeys ? "Enter" : undefined, onSelect: run(() => openTerminal(h.id)) },
+    { label: "打开终端", icon: <SquareTerminal />, hint: opts.listKeys ? "Enter" : undefined, onSelect: run(opts.onOpen ?? (() => showTerminal(h.id))) },
+    { label: "新建终端", icon: <SquarePlus />, onSelect: run(() => openTerminal(h.id)) },
     up
       ? { label: "断开", icon: <Unplug />, onSelect: run(() => api.connDisconnect(h.id)) }
       : { label: "连接", icon: <Plug />, onSelect: run(() => api.connConnect(h.id)) },

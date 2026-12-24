@@ -17,6 +17,11 @@ pub fn beat() {
     LAST_BEAT.store(now_ms(), Ordering::Relaxed);
 }
 
+/// The UI has not pinged for a while (crashed, hung, or never came up).
+pub fn is_stale() -> bool {
+    now_ms() - LAST_BEAT.load(Ordering::Relaxed) >= STALE_MS
+}
+
 pub fn spawn(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(10));

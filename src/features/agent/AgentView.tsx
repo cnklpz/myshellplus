@@ -15,7 +15,7 @@ import "./agent.css";
 const TOOLS: { name: string; desc: string }[] = [
   { name: "list_hosts", desc: "列出服务器" },
   { name: "run_command", desc: "执行命令" },
-  { name: "batch_run", desc: "批量执行" },
+  { name: "batch_run", desc: "多机执行" },
   { name: "host_status", desc: "主机状态" },
   { name: "list_dir", desc: "列出目录" },
   { name: "read_file", desc: "读取文件" },
@@ -30,6 +30,7 @@ const POLICY: Record<AgentPolicy, { label: string; cls: string }> = {
   readonly: { label: "只读", cls: "t-ok" },
   ask: { label: "每次询问", cls: "" },
   auto: { label: "自动", cls: "t-warn" },
+  full: { label: "完全", cls: "t-err" },
 };
 
 const RESULT_LABEL: Record<string, string> = {

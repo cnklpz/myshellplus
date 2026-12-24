@@ -1,6 +1,6 @@
 // Shared UI building blocks. Prefer these + base.css classes over ad-hoc styles.
 import { Search, X } from "lucide-react";
-import { createContext, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useContext, useEffect, useRef } from "react";
+import { createContext, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isMobile } from "../lib/platform";
 import { level, PCT_ERR, PCT_WARN } from "../lib/level";
@@ -70,6 +70,33 @@ export function HideDialogs(props: { when: boolean; children: ReactNode }) {
   return <HiddenContext.Provider value={parent || props.when}>{props.children}</HiddenContext.Provider>;
 }
 
+/** True once `value` (compared as JSON) differs from what it was on the first render. */
+export function useDirty(value: unknown): boolean {
+  const now = JSON.stringify(value);
+  const first = useRef(now);
+  return now !== first.current;
+}
+
+/**
+ * Ask before an accidental close (Esc, backdrop, ×) throws edits away. Render `node` inside the
+ * dialog's EscLayer; an explicit 取消 button should call the original `onClose` instead.
+ */
+export function useDiscardGuard(dirty: boolean, onClose: () => void) {
+  const [asking, setAsking] = useState(false);
+  const close = () => (dirty ? setAsking(true) : onClose());
+  const node = asking && (
+    <Confirm
+      title="放弃修改？"
+      message="未保存的修改将丢失。"
+      confirmText="放弃"
+      danger
+      onCancel={() => setAsking(false)}
+      onConfirm={onClose}
+    />
+  );
+  return { close, node };
+}
+
 /**
  * Portaled to <body>: a transformed or draggable ancestor must neither offset `position: fixed` nor
  * receive the dialog's native events. React events still bubble to the owner, so owners with pointer /
@@ -84,10 +111,24 @@ export function Dialog(props: {
   className?: string;
   /** false: a click on the backdrop does nothing (for prompts that need an explicit answer). */
   backdropClose?: boolean;
+  /** Unsaved input: Esc, the backdrop and × ask before closing. */
+  dirty?: boolean;
+  /** For dialogs that pop up on their own: take the focus without focusing a button, so keys meant
+   *  for the terminal can't answer the dialog; the focus goes back when it closes. */
+  holdFocus?: boolean;
   children: ReactNode;
 }) {
   const hidden = useContext(HiddenContext);
-  useEscClose(props.onClose, !hidden);
+  const guard = useDiscardGuard(!!props.dirty, props.onClose);
+  useEscClose(guard.close, !hidden);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const { holdFocus } = props;
+  useEffect(() => {
+    if (!holdFocus) return;
+    const prev = document.activeElement as HTMLElement | null;
+    boxRef.current?.focus();
+    return () => prev?.focus();
+  }, [holdFocus]);
   const width = props.width ?? 520;
   // Phones: form-sized dialogs fill the screen; small confirmations stay centered.
   const full = isMobile && width > 440;
@@ -95,13 +136,14 @@ export function Dialog(props: {
     <div
       className={"overlay" + (full ? " full" : "") + (props.className ? " " + props.className : "")}
       style={hidden ? { display: "none" } : undefined}
-      onMouseDown={(e) => e.target === e.currentTarget && props.backdropClose !== false && props.onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && props.backdropClose !== false && guard.close()}
     >
-      <div className={"dialog" + (full ? " full" : "")} style={full ? undefined : { width }}>
-        <DialogHeader title={props.title} onClose={props.onClose} />
+      <div ref={boxRef} tabIndex={-1} className={"dialog" + (full ? " full" : "")} style={full ? undefined : { width }}>
+        <DialogHeader title={props.title} onClose={guard.close} />
         <EscLayer>
           <div className="dialog-body">{props.children}</div>
           {props.footer && <div className="dialog-footer">{props.footer}</div>}
+          {guard.node}
         </EscLayer>
       </div>
     </div>,

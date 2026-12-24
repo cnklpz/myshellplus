@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { CloseGuard } from "./components/CloseGuard";
 import { GlobalContextMenu } from "./components/GlobalContextMenu";
 import { MobileNav } from "./components/MobileNav";
 import { PageModal } from "./components/PageModal";
@@ -9,6 +10,7 @@ import { AgentView } from "./features/agent/AgentView";
 import { PromptCenter } from "./features/agent/PromptCenter";
 import { BatchView } from "./features/batch/BatchView";
 import { HostEditor } from "./features/hosts/HostEditor";
+import { KeyManager } from "./features/hosts/KeyManager";
 import { HomeView } from "./features/home/HomeView";
 import { OverviewView } from "./features/overview/OverviewView";
 import { ImportDialog } from "./features/import/ImportDialog";
@@ -76,6 +78,7 @@ export default function App() {
   const sidePanel = useApp((s) => s.sidePanel);
   const editingHost = useApp((s) => s.editingHost);
   const importOpen = useApp((s) => s.importOpen);
+  const keysOpen = useApp((s) => s.keysOpen);
   const [bootErr, setBootErr] = useState<string | null>(null);
 
   const boot = useCallback(() => {
@@ -187,7 +190,9 @@ export default function App() {
       {isMobile && <MobileNav />}
       {editingHost !== null && <HostEditor />}
       {importOpen && <ImportDialog />}
+      {keysOpen && <KeyManager onClose={() => useApp.getState().setKeysOpen(false)} />}
       <PromptCenter />
+      <CloseGuard />
       <GlobalContextMenu />
       <UpdateDialog />
       <Toasts />

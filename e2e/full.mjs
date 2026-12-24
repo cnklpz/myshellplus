@@ -1,7 +1,18 @@
 // End-to-end test of the real app against the local test SSH server (docker msp-sshd on :2222).
 // Usage: ./launch.sh (fresh data dir) && node full.mjs [onlyStepSubstring]
 import http from "node:http";
+import net from "node:net";
 import { connect, makeRunner, shot, SSH } from "./lib.mjs";
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
 
 const only = process.argv[2];
 const { browser, page, errors } = await connect();
@@ -124,6 +135,9 @@ await run("AI: Chinese at prompt becomes a command", async () => {
     if (!aiReqs.some((r) => !("enable_thinking" in r))) throw new Error("no retry without enable_thinking");
 
     await typeInTerm("ech");
+    await sleep(200);
+    // Inline ghost already comes from history, so Ctrl+Space asks AI and opens the list.
+    await page.keyboard.press("Control+Space");
     await page.locator(".predict-row.ai", { hasText: "ai-from-fake" }).waitFor({ timeout: 8000 });
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+U");
@@ -139,7 +153,7 @@ await run("home: latency test", async () => {
   const card = page.locator(".home-card", { hasText: "e2e-box" });
   await card.locator(".home-latency-value").filter({ hasText: /\d+ ms/ }).waitFor({ timeout: 8000 });
   await card.locator(".home-more").click();
-  await page.locator(".home-menu button", { hasText: "测速" }).click();
+  await page.locator(".ctx-menu .ctx-item", { hasText: "测速" }).click();
   await card.locator(".home-latency-value").filter({ hasText: /\d+ ms/ }).waitFor({ timeout: 8000 });
   await shot(page, "06c-home-latency");
   await page.locator(".sb-item", { hasText: "终端" }).click();
@@ -197,7 +211,7 @@ await run("global search palette", async () => {
   await page.keyboard.press("Enter");
   await modal().locator(".theme-tile").first().waitFor();
   await closeModal();
-  await page.keyboard.press("Control+p");
+  await page.keyboard.press("Control+Shift+p");
   await page.locator(".pal-input").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".pal-input").waitFor({ state: "detached" });
@@ -206,14 +220,14 @@ await run("global search palette", async () => {
 await run("global context menu", async () => {
   await page.locator(".sb-item", { hasText: "首页" }).click();
   await page.locator(".page").first().click({ button: "right", position: { x: 600, y: 600 } });
-  const m = page.locator(".gctx");
+  const m = page.locator(".ctx-menu");
   await m.waitFor();
   const t = await m.innerText();
   if (!t.includes("搜索") || !t.includes("新建服务器")) throw new Error(t);
   await shot(page, "10b-global-ctx");
   await page.keyboard.press("Escape");
   await page.locator(".home-head input, .page-header input").first().click({ button: "right" });
-  const t2 = await page.locator(".gctx").innerText();
+  const t2 = await page.locator(".ctx-menu").innerText();
   if (!t2.includes("粘贴") || !t2.includes("全选")) throw new Error(t2);
   await page.keyboard.press("Escape");
 });
@@ -237,8 +251,8 @@ await run("context menu + history", async () => {
 });
 
 await run("batch dialog sends lines", async () => {
-  await page.locator(".term-toolbar .term-tool", { hasText: "批量执行" }).click();
-  const dlg = page.locator(".dialog", { hasText: "批量执行" });
+  await page.locator(".term-toolbar .term-tool", { hasText: "多行执行" }).click();
+  const dlg = page.locator(".dialog", { hasText: "多行执行" });
   await dlg.waitFor();
   await dlg.locator("textarea").fill("echo batch-one\necho batch-$((1+1))");
   await shot(page, "13-batch-dialog");
@@ -294,10 +308,10 @@ await run("tunnel: local forward works", async () => {
 });
 
 for (const [name, sel, needle] of [
-  ["detail: cpu", '.mon-tile:has-text("CPU")', /型号|架构/],
-  ["detail: memory", '.mon-tile:has-text("内存")', /可用|缓存/],
-  ["detail: network", '.mon-sec:has-text("网络")', /端口|接收/],
-  ["detail: disk", '.mon-sec:has-text("磁盘"):not(:has-text("IO"))', /挂载|inode/i],
+  ["detail: cpu", '.mon-tile.link:has-text("CPU")', /型号|架构/],
+  ["detail: memory", '.mon-tile.link:has-text("内存")', /可用|缓存/],
+  ["detail: network", '.mon-sec.link:has-text("网络")', /端口|接收/],
+  ["detail: disk", '.mon-sec.link:has-text("磁盘"):not(:has-text("IO"))', /挂载|inode/i],
 ]) {
   await run(name, async () => {
     await page.locator(".side-tabs button", { hasText: "状态" }).click();
@@ -381,6 +395,12 @@ await run("master password on/off", async () => {
 await run("agent: enable MCP + call", async () => {
   await page.locator(".sb-item", { hasText: "Agent" }).click();
   const m = modal();
+  // Use a free port so an already-running MyShell+ on :17890 does not block binding.
+  const mcpPort = await freePort();
+  await m.locator(".agent-port").fill(String(mcpPort));
+  const saveBtn = m.getByRole("button", { name: "保存" });
+  await saveBtn.click();
+  await saveBtn.waitFor({ state: "detached" });
   await m.locator(".toggle").first().click();
   await sleep(1000);
   const s = await invoke("mcp_settings_get");
@@ -483,7 +503,7 @@ await run("files: create + edit + save", async () => {
   await sleep(800);
   const body = page.locator(".side-body");
   await body.locator(".fp-list").click({ button: "right", position: { x: 60, y: 300 } });
-  await page.getByText("新建文件", { exact: true }).click();
+  await page.locator(".ctx-menu").getByText("新建文件…").click();
   await page.locator(".dialog").last().locator("input").first().fill("e2e.txt");
   await page.keyboard.press("Enter");
   await body.getByText("e2e.txt").dblclick();
@@ -517,7 +537,7 @@ await run("upload via transfer + list refresh", async () => {
 await run("key manager: generate key", async () => {
   await page.locator(".home-card, .sb-hosts .hs-host").first();
   await page.locator(".sb-hosts").getByText("e2e-box").click({ button: "right" });
-  await page.getByText("编辑", { exact: true }).last().click();
+  await page.locator(".ctx-menu").getByText("编辑…").click();
   const editor = page.locator(".he-main, .he-dialog, .overlay").last();
   await editor.getByText("密钥", { exact: true }).first().click();
   await editor.getByRole("button", { name: /管理/ }).first().click();
@@ -527,8 +547,8 @@ await run("key manager: generate key", async () => {
   await page.locator(".dialog").last().getByRole("button", { name: /生成/ }).last().click();
   await page.getByText(/ssh-ed25519 AAAA/).first().waitFor();
   await shot(page, "22-keygen");
-  for (let i = 0; i < 2; i++) await page.keyboard.press("Escape");
-  // leave the host on password auth: cancel the editor without saving
+  await page.keyboard.press("Escape");
+  // leave the host on password auth: cancel the editor without saving (Esc would ask first)
   await page.getByRole("button", { name: "取消" }).last().click().catch(() => {});
   await page.keyboard.press("Escape");
   const keys = await invoke("key_list");
@@ -537,8 +557,8 @@ await run("key manager: generate key", async () => {
 
 await run("dangerous batch needs confirm", async () => {
   await backToTerm();
-  await page.locator(".term-toolbar .term-tool", { hasText: "批量执行" }).click();
-  const dlg = page.locator(".dialog", { hasText: "批量执行" });
+  await page.locator(".term-toolbar .term-tool", { hasText: "多行执行" }).click();
+  const dlg = page.locator(".dialog", { hasText: "多行执行" });
   await dlg.locator("textarea").fill("rm -rf /tmp/e2e-danger-test");
   await dlg.getByRole("button", { name: /执行/ }).click();
   await page.getByText("包含高风险命令").waitFor();
@@ -549,7 +569,13 @@ await run("dangerous batch needs confirm", async () => {
 
 await run("snippet with variables", async () => {
   await invoke("snippet_save", { snippet: { name: "打印变量", command: "echo var-{{word:abc}}", tags: [] } });
-  await page.locator(".side-tabs button", { hasText: "命令" }).click();
+  const cmdTab = page.locator(".side-tabs button", { hasText: "命令" });
+  if (!(await cmdTab.count())) {
+    await page.locator('.side-tabs button[title="更多面板"]').click();
+    await page.locator(".side-menu button.side-menu-open", { hasText: "命令" }).click();
+  } else {
+    await cmdTab.click();
+  }
   await page.locator(".side-body").getByText("打印变量").click();
   const d = page.locator(".dialog").last();
   await d.locator("input").first().fill("xyz");

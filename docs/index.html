@@ -163,13 +163,13 @@ footer a:hover { color: var(--fg); }
       <div class="grid">
         <div class="card"><h3>终端</h3><p>多标签、WebGL 渲染、搜索、语法高亮、断线重连。</p></div>
         <div class="card"><h3>命令预测</h3><p>历史、收藏和常用命令实时补全，输入中文直接转命令。</p></div>
-        <div class="card"><h3>AI 命令</h3><p><kbd>Ctrl+K</kbd> 用自然语言生成命令，选中输出让 AI 解释。支持 Claude 与 OpenAI 兼容服务。</p></div>
+        <div class="card"><h3>AI 命令</h3><p><kbd>Ctrl+Shift+A</kbd> 用自然语言生成命令，选中输出让 AI 解释。支持 Claude 与 OpenAI 兼容服务。</p></div>
         <div class="card"><h3>状态面板</h3><p>CPU、内存、负载、网络、磁盘 IO、Top 进程，卡片可自定义。</p></div>
         <div class="card"><h3>总览</h3><p>所有服务器一屏实时状态，按分组批量连接。</p></div>
         <div class="card"><h3>SFTP 文件</h3><p>拖拽上传下载、在线编辑、修改权限。</p></div>
         <div class="card"><h3>隧道</h3><p>本地 <code>-L</code>、远程 <code>-R</code>、动态 SOCKS5 <code>-D</code>，可开机自动启动。</p></div>
         <div class="card"><h3>多机执行</h3><p>多台服务器并发执行，按主机查看输出，失败重试。</p></div>
-        <div class="card"><h3>全局搜索</h3><p><kbd>Ctrl+P</kbd> 搜索服务器、终端、命令、历史、隧道和设置。</p></div>
+        <div class="card"><h3>全局搜索</h3><p><kbd>Ctrl+Shift+P</kbd> 搜索服务器、终端、命令、历史、隧道和设置。</p></div>
         <div class="card"><h3>导入</h3><p>OpenSSH config、PuTTY、Xshell、MobaXterm、FinalShell、1Password、CSV。</p></div>
         <div class="card"><h3>SSH Agent</h3><p>支持 1Password 与 Windows OpenSSH Agent，私钥不离开 Agent。</p></div>
         <div class="card"><h3>全局热键</h3><p><kbd>Ctrl+Alt+M</kbd> 显示/隐藏窗口，按住 <kbd>Alt+`</kbd> 切换终端。</p></div>
@@ -193,7 +193,7 @@ footer a:hover { color: var(--fg); }
           <li><b>全部加密存储</b>：密码、私钥、API Key 用主密码派生密钥加密（Argon2id + XChaCha20-Poly1305），磁盘上只有密文。</li>
           <li><b>设备绑定</b>：可选“在此设备记住”，数据密钥由 Windows DPAPI 保护。</li>
           <li><b>指纹校验</b>：首次连接确认主机指纹，指纹变化时告警。</li>
-          <li><b>Agent 权限</b>：按服务器设置禁止 / 只读 / 每次询问 / 自动，高风险命令仍需确认，全部操作写审计日志。</li>
+          <li><b>Agent 权限</b>：按服务器设置禁止 / 只读 / 每次询问 / 自动（高风险命令仍需确认）/ 完全（不再确认），全部操作写审计日志。</li>
           <li><b>MCP 仅本机</b>：只监听 127.0.0.1，需要 Bearer Token，拒绝浏览器来源请求。</li>
         </ul>
       </div>

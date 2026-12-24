@@ -11,7 +11,7 @@ import { copyText } from "../../lib/clipboard";
 import { usePrivacy } from "../../lib/privacy";
 import { useApp } from "../../store";
 import { useContextMenu } from "../terminal/ContextMenu";
-import { openTerminal } from "../terminal/open";
+import { showTerminal } from "../terminal/open";
 import "./batch.css";
 
 const TIMEOUTS = [
@@ -155,7 +155,7 @@ export function BatchView() {
   return (
     <div className="page">
       <div className="page-header">
-        <h1>批量执行</h1>
+        <h1>多机执行</h1>
         <span className="spacer" />
         <HistoryMenu runs={runs} currentId={currentId} onOpen={openRun} onRerun={(r) => request(r.hostIds.filter((h) => hosts.some((x) => x.id === h)), r.command, r.timeout)} />
       </div>
@@ -285,7 +285,7 @@ function HostPicker(props: {
   const count = hosts.filter((h) => selected.has(h.id)).length;
   const menu = useContextMenu();
   const priv = usePrivacy();
-  const openTerm = (id: string) => openTerminal(id).catch((e) => toast(errMsg(e), "error"));
+  const openTerm = (id: string) => showTerminal(id).catch((e) => toast(errMsg(e), "error"));
   const containerItems = () => [
     { label: "全选", icon: <CheckSquare />, disabled: !visibleIds.length, onSelect: () => setMany(visibleIds, true) },
     { label: "清空", icon: <X />, disabled: !count, onSelect: () => setSelected(new Set()) },
@@ -602,7 +602,7 @@ function Results(props: {
                     { label: "复制输出", icon: <Copy />, disabled: !hasBody, onSelect: () => void copyOne(r) },
                     "sep",
                     { label: "重试此台", icon: <RotateCcw />, disabled: !exists || o === "running", onSelect: () => props.onRetry([r.hostId]) },
-                    { label: "打开终端", icon: <SquareTerminal />, disabled: !exists, onSelect: () => void openTerminal(r.hostId).catch((er) => toast(errMsg(er), "error")) },
+                    { label: "打开终端", icon: <SquareTerminal />, disabled: !exists, onSelect: () => void showTerminal(r.hostId).catch((er) => toast(errMsg(er), "error")) },
                   ]);
                 }}
               >

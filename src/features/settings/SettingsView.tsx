@@ -1035,8 +1035,8 @@ const KEY_GROUPS: { title: string; keys: [string, string][] }[] = [
   {
     title: "全局",
     keys: [
-      ["搜索", "Ctrl+P"],
-      ["搜索（备用）", "Ctrl+Shift+F"],
+      ["搜索", "Ctrl+Shift+P"],
+      ["搜索（终端外）", "Ctrl+P"],
       ["重新加载界面", "Ctrl+Shift+R"],
       ["重新加载界面（备用）", "F5"],
     ],
@@ -1050,13 +1050,13 @@ const KEY_GROUPS: { title: string; keys: [string, string][] }[] = [
       ["粘贴选中内容", "中键"],
       ["清屏", "Ctrl+Shift+L"],
       ["清除缓冲区并重置", "Ctrl+Shift+K"],
-      ["终端内搜索", "Ctrl+F"],
-      ["AI 生成命令", "Ctrl+K"],
+      ["终端内搜索", "Ctrl+Shift+F"],
+      ["AI 生成命令", "Ctrl+Shift+A"],
       ["AI 解释选中内容", "Ctrl+Shift+E"],
       ["命令历史", "Ctrl+Shift+H"],
       ["下一个终端", "Ctrl+Tab"],
       ["上一个终端", "Ctrl+Shift+Tab"],
-      ["关闭终端", "Ctrl+W"],
+      ["关闭终端", "Ctrl+Shift+W"],
     ],
   },
   {

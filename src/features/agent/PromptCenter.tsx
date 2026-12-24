@@ -1,5 +1,6 @@
 // Dialogs for backend prompts: host key confirmation and agent approvals.
 // A backdrop click does not close them: closing answers "reject", so only the buttons, the close button or Esc do.
+// No button is focused: prompts appear while the user types, and a stray Enter must not approve one.
 // Pending prompts are re-fetched on mount, so a webview reload doesn't lose them.
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { ShieldAlert } from "lucide-react";
@@ -109,6 +110,7 @@ function HostKeyDialog(props: { ev: PromptEvent<HostKeyPrompt>; more: number; on
       title={d.changed ? `主机密钥已改变 · ${addr}` : `首次连接 · ${addr}`}
       width={520}
       backdropClose={false}
+      holdFocus
       onClose={() => props.onAnswer(false)}
       footer={
         <>
@@ -118,12 +120,12 @@ function HostKeyDialog(props: { ev: PromptEvent<HostKeyPrompt>; more: number; on
           {d.changed ? (
             <>
               <button className="btn danger" onClick={() => props.onAnswer(true)}>仍然信任</button>
-              <button className="btn primary" autoFocus onClick={() => props.onAnswer(false)}>拒绝</button>
+              <button className="btn primary" onClick={() => props.onAnswer(false)}>拒绝</button>
             </>
           ) : (
             <>
               <button className="btn" onClick={() => props.onAnswer(false)}>拒绝</button>
-              <button className="btn primary" autoFocus onClick={() => props.onAnswer(true)}>信任并连接</button>
+              <button className="btn primary" onClick={() => props.onAnswer(true)}>信任并连接</button>
             </>
           )}
         </>
@@ -167,16 +169,16 @@ function AgentDialog(props: { ev: PromptEvent<AgentPrompt>; more: number; onAnsw
       }
       width={560}
       backdropClose={false}
+      holdFocus
       onClose={() => props.onAnswer({ approve: false })}
       footer={
         <>
           <Pending n={props.more} />
           <span className="spacer" />
           <span className="faint pc-timer">{fmtSecs(left)} 后自动拒绝</span>
-          <button className="btn" autoFocus={d.dangerous} onClick={() => props.onAnswer({ approve: false })}>拒绝</button>
+          <button className="btn" onClick={() => props.onAnswer({ approve: false })}>拒绝</button>
           <button
             className={"btn " + (d.dangerous ? "danger solid" : "primary")}
-            autoFocus={!d.dangerous}
             onClick={() => props.onAnswer({ approve: true })}
           >
             允许

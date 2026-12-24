@@ -1,7 +1,7 @@
 // Command snippets list (side panel); click inserts into the active terminal.
 import { ChevronRight, Copy, CopyPlus, CornerDownLeft, FolderInput, Pencil, Play, Plus, ScrollText, RefreshCw, Sparkles, Tag, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Confirm, Dialog, Empty, Field, SearchBox, toast } from "../../components/ui";
+import { Confirm, Dialog, Empty, Field, SearchBox, toast, useDirty } from "../../components/ui";
 import { api, errMsg, type Snippet } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { termBus } from "../../lib/termBus";
@@ -104,9 +104,15 @@ export function SnippetsPanel({ hostId }: { hostId: string | null }) {
       toast("请先打开终端", "error");
       return;
     }
+    // Opened as a page over the terminal: get out of the way so the result is visible.
+    const s = useApp.getState();
+    if (s.modal === "snippets") {
+      s.setModal(null);
+      s.setView("terminal");
+    }
     if (mode === "run") term.run(cmd);
     else term.paste(cmd);
-    term.focus();
+    setTimeout(() => term.focus(), 0);
   };
 
   // New snippets are bound to the active host; the editor can widen the scope.
@@ -129,7 +135,7 @@ export function SnippetsPanel({ hostId }: { hostId: string | null }) {
           {hostId && (
             <div className="seg">
               <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>全部</button>
-              <button className={scope === "host" ? "on" : ""} onClick={() => setScope("host")}>本机</button>
+              <button className={scope === "host" ? "on" : ""} onClick={() => setScope("host")}>当前</button>
             </div>
           )}
           <button className="icon-btn" title="新建命令" onClick={() => newSnippet()}>
@@ -221,7 +227,7 @@ export function SnippetsPanel({ hostId }: { hostId: string | null }) {
                   <div className="sn-line">
                     <span className="grow ellipsis sn-name">{s.name || "未命名"}</span>
                     {(s.hostId || s.tags.length > 0) && (
-                      <span className="ellipsis sn-tagline">{[s.hostId ? "本机" : "", ...s.tags].filter(Boolean).join(" · ")}</span>
+                      <span className="ellipsis sn-tagline">{[s.hostId ? "当前" : "", ...s.tags].filter(Boolean).join(" · ")}</span>
                     )}
                     <div className="sn-actions" onClick={(e) => e.stopPropagation()}>
                       <button className="icon-btn sm" title="运行" onClick={() => use(s, "run")}>
@@ -358,6 +364,7 @@ function SnippetEditor(props: { initial: Partial<Snippet>; hostId: string | null
   const [ask, setAsk] = useState("");
   const [gen, setGen] = useState<{ busy: boolean; note: string; danger: boolean }>({ busy: false, note: "", danger: false });
   const vars = parseVars(command);
+  const dirty = useDirty([name, command, tags, group, scopeHost, ask]);
   const ok = name.trim() !== "" && command.trim() !== "";
 
   const save = async () => {
@@ -396,6 +403,7 @@ function SnippetEditor(props: { initial: Partial<Snippet>; hostId: string | null
       title={init.id ? "编辑命令" : "新建命令"}
       width={560}
       onClose={props.onClose}
+      dirty={dirty}
       footer={
         <>
           <button className="btn" onClick={props.onClose}>取消</button>

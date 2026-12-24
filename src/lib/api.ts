@@ -2,7 +2,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 // ---------- types ----------
-export type AgentPolicy = "deny" | "readonly" | "ask" | "auto";
+export type AgentPolicy = "deny" | "readonly" | "ask" | "auto" | "full";
 
 export interface Host {
   id: string;
@@ -172,6 +172,9 @@ export const api = {
 
   // connections & terminals
   connConnect: (hostId: string) => invoke<void>("conn_connect", { hostId }),
+  /** Try unsaved settings; password arguments as in hostSave. Nothing is stored. */
+  connTest: (host: Partial<Host>, password?: string, proxyPassword?: string) =>
+    invoke<void>("conn_test", { host, password, proxyPassword }),
   connDisconnect: (hostId: string) => invoke<void>("conn_disconnect", { hostId }),
   connList: () => invoke<string[]>("conn_list"),
   /** host id -> last connect failure (live updates via the "conn-failures" event) */
@@ -299,6 +302,8 @@ export const api = {
   connDiagnose: (hostId: string) => invoke<string>("conn_diagnose", { hostId }),
 
   // UI support
+  /** The user chose not to quit (answer to "close-requested"). */
+  closeCancel: () => invoke<void>("close_cancel"),
   uiHeartbeat: () => invoke<void>("ui_heartbeat"),
   /** Read a small (≤2MB) local text file, e.g. a private key picked with the open dialog. */
   localReadText: (path: string) => invoke<string>("local_read_text", { path }),

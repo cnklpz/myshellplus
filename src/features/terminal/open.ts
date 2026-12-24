@@ -3,6 +3,7 @@
 // collects the backend's "conn-step" events and ConnectDialog shows them (and any error).
 import { toast } from "../../components/ui";
 import { api, errMsg } from "../../lib/api";
+import { termBus } from "../../lib/termBus";
 import { type ConnectProgress, hostById, type TermTab, useApp } from "../../store";
 
 const DEFAULT_COLS = 120;
@@ -74,6 +75,23 @@ export async function openTerminal(hostId: string): Promise<string | null> {
   const id = `pending-${++pendingSeq}`;
   useApp.getState().addTab({ id, hostId, title: nextTitle(hostId, host.name), alive: false, connect: fresh() });
   return attempt(id, DEFAULT_COLS, DEFAULT_ROWS);
+}
+
+/** Switch to a terminal the host already has (the active one, else the newest); false when it has none. */
+export function focusTerminal(hostId: string): boolean {
+  const s = useApp.getState();
+  const mine = s.tabs.filter((t) => t.hostId === hostId && (t.connect ? !t.connect.error : t.alive));
+  const tab = mine.find((t) => t.id === s.activeTab) ?? mine[mine.length - 1];
+  if (!tab) return false;
+  s.setActiveTab(tab.id);
+  s.setView("terminal");
+  setTimeout(() => termBus.get(tab.id)?.focus(), 0);
+  return true;
+}
+
+/** "打开终端": the host's existing terminal if it has one, else a new one. */
+export async function showTerminal(hostId: string): Promise<void> {
+  if (!focusTerminal(hostId)) await openTerminal(hostId);
 }
 
 /** Replace an exited tab with a fresh session for the same host, keeping its position in the tab bar. */

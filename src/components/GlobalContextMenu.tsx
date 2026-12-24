@@ -86,7 +86,7 @@ function build(e: MouseEvent): MenuItem[] {
     );
   }
   items.push(
-    { label: "搜索", icon: <Search />, hint: "Ctrl+P", onSelect: () => openSearch("") },
+    { label: "搜索", icon: <Search />, hint: "Ctrl+Shift+P", onSelect: () => openSearch("") },
     { label: "新建服务器", icon: <Plus />, onSelect: () => s.openEditor("") },
     { label: "导入服务器", icon: <Download />, onSelect: () => s.setImportOpen(true) },
     { label: s.view === "terminal" ? "首页" : "终端", icon: <SquareTerminal />, onSelect: () => s.setView(s.view === "terminal" ? "home" : "terminal") },

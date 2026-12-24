@@ -266,7 +266,23 @@ export function XTermView(props: {
           L.explainSel();
           return false;
         }
-        // Local screen only (Ctrl+L / Ctrl+K stay with the shell / AI bar).
+        if (k === "a") {
+          ev.preventDefault();
+          predictor.reset();
+          setAiOpen(true);
+          return false;
+        }
+        if (k === "f") {
+          ev.preventDefault();
+          setSearchOpen(true);
+          return false;
+        }
+        if (k === "w") {
+          ev.preventDefault();
+          L.props.onClose();
+          return false;
+        }
+        // Local screen only (Ctrl+L stays with the shell).
         if (k === "l") {
           ev.preventDefault();
           clear(false);
@@ -283,6 +299,7 @@ export function XTermView(props: {
         L.props.onSwitch(ev.shiftKey ? -1 : 1);
         return false;
       }
+      // Plain Ctrl+letter belongs to the shell (^W, ^K, ^F, ^P…): only copy and paste are taken.
       if (ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
         // Ctrl+C with a selection copies; the toast's button drops the selection so the next Ctrl+C interrupts.
         if (k === "c" && term.hasSelection()) {
@@ -301,22 +318,6 @@ export function XTermView(props: {
         if (k === "v" && b.type === "normal" && b.viewportY >= b.baseY) {
           ev.preventDefault();
           paste();
-          return false;
-        }
-        if (k === "w") {
-          ev.preventDefault();
-          L.props.onClose();
-          return false;
-        }
-        if (k === "f") {
-          ev.preventDefault();
-          setSearchOpen(true);
-          return false;
-        }
-        if (k === "k") {
-          ev.preventDefault();
-          predictor.reset();
-          setAiOpen(true);
           return false;
         }
       }
@@ -394,7 +395,7 @@ export function XTermView(props: {
     // One terminal per session id; hostId never changes for a given session.
   }, [tab.id]);
 
-  // Global search "批量执行" targets the visible terminal.
+  // Global search "多行执行" targets the visible terminal.
   useEffect(() => {
     if (!active) return;
     const open = () => setBatchOpen("");
@@ -432,7 +433,7 @@ export function XTermView(props: {
       has && { label: "粘贴选中内容", icon: <TextCursorInput />, hint: "中键", disabled: !alive, onSelect: () => t?.paste(sel) },
       { label: "全选", icon: <TextSelect />, onSelect: () => t?.selectAll() },
       "sep",
-      { label: "搜索", icon: <Search />, hint: "Ctrl+F", onSelect: () => setSearchOpen(true) },
+      { label: "搜索", icon: <Search />, hint: "Ctrl+Shift+F", onSelect: () => setSearchOpen(true) },
       { label: "清屏", icon: <Eraser />, hint: "Ctrl+Shift+L", onSelect: () => inst.current?.clear(false) },
       { label: "清除缓冲区并重置", icon: <RotateCcw />, hint: "Ctrl+Shift+K", onSelect: () => inst.current?.clear(true) },
       "sep",
@@ -445,7 +446,7 @@ export function XTermView(props: {
           setExplain(s.length > 4000 ? s.slice(-4000) : s);
         },
       },
-      has && { label: "发送到批量执行", icon: <ListChecks />, onSelect: () => setBatchOpen(sel.replace(/\s+$/, "")) },
+      has && { label: "发送到多行执行", icon: <ListChecks />, onSelect: () => setBatchOpen(sel.replace(/\s+$/, "")) },
       has && { label: "加入命令", icon: <BookmarkPlus />, onSelect: () => setSaveText(sel) },
       "sep",
       { label: "命令历史", icon: <History />, hint: "Ctrl+Shift+H", onSelect: () => setHistoryOpen(true) },
@@ -453,7 +454,7 @@ export function XTermView(props: {
       "sep",
       { label: "新建同主机终端", icon: <SquarePlus />, onSelect: () => void openTerminal(tab.hostId) },
       { label: "重新连接", icon: <RotateCw />, disabled: reconnecting, onSelect: () => void reconnect() },
-      { label: "关闭终端", icon: <X />, hint: "Ctrl+W", onSelect: () => props.onClose() },
+      { label: "关闭终端", icon: <X />, hint: "Ctrl+Shift+W", onSelect: () => props.onClose() },
     ];
   };
 
@@ -551,7 +552,7 @@ export function XTermView(props: {
               { label: "历史…", icon: <History />, onSelect: () => setHistoryOpen(true) },
               { label: "搜索", icon: <Search />, onSelect: () => setSearchOpen(true) },
               "sep",
-              { label: "批量执行…", icon: <ListChecks />, onSelect: () => setBatchOpen("") },
+              { label: "多行执行…", icon: <ListChecks />, onSelect: () => setBatchOpen("") },
               { label: "多机执行", icon: <Layers />, onSelect: () => useApp.getState().setModal("batch") },
               { label: "隧道", icon: <Network />, onSelect: () => useApp.getState().setModal("tunnels") },
             ]}
@@ -560,7 +561,7 @@ export function XTermView(props: {
           <div className="term-toolbar">
             <button className="term-tool" onClick={() => setBatchOpen("")} title="多行命令发送到此终端">
               <ListChecks />
-              <span>批量执行</span>
+              <span>多行执行</span>
               {batchRun && (
                 <span className="badge num">
                   {batchRun.done}/{batchRun.total}
@@ -586,7 +587,7 @@ export function XTermView(props: {
             <span className="term-tool-sep" />
             <button
               className="term-tool"
-              title="Ctrl+K"
+              title="Ctrl+Shift+A"
               onClick={() => {
                 inst.current?.predictor.reset();
                 setAiOpen(true);
@@ -595,7 +596,7 @@ export function XTermView(props: {
               <Sparkles />
               <span>AI 命令</span>
             </button>
-            <button className="term-tool" title="Ctrl+F" onClick={() => setSearchOpen(true)}>
+            <button className="term-tool" title="Ctrl+Shift+F" onClick={() => setSearchOpen(true)}>
               <Search />
               <span>搜索</span>
             </button>

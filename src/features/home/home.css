@@ -6,6 +6,8 @@
 /* ---------- summary strip ---------- */
 .home-stats { display: flex; align-items: flex-end; gap: var(--sp-8); padding: var(--sp-2) 0 var(--sp-6); }
 .home-stat { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.home-stat.link { padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.home-stat.link:hover .stat-label { color: var(--fg-0); text-decoration: underline; }
 
 /* ---------- group tabs ---------- */
 .home-tabs {
@@ -99,13 +101,14 @@
 /* Last failed connect: whole row is the dismiss button. */
 .home-fail {
   display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: var(--h-xs); margin-top: var(--sp-3);
-  padding: 0 var(--sp-2); border: none; border-radius: var(--radius-sm); cursor: pointer;
-  background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err);
+  border-radius: var(--radius-sm); background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err);
+}
+.home-fail-main {
+  display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; height: 100%;
+  padding: 0 0 0 var(--sp-2); border: none; background: none; color: inherit; cursor: pointer;
   font: inherit; font-size: var(--fs-sm); text-align: left;
 }
 .home-fail:hover { background: color-mix(in srgb, var(--err) 16%, transparent); }
-.home-fail-x { width: var(--icon-sm); height: var(--icon-sm); flex: none; opacity: 0.5; }
-.home-fail:hover .home-fail-x { opacity: 1; }
 
 /* Group tabs drag-to-reorder (same feel as the sidebar drag). */
 .home-tab { user-select: none; }

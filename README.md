@@ -38,15 +38,15 @@
 |---|---|
 | **终端** | 多标签、xterm.js（WebGL 渲染）、搜索、语法高亮、复制粘贴、断线重连 |
 | **命令预测** | 历史命令 + 收藏命令 + 内置常用命令实时补全；输入中文直接转命令；可选 AI 预测（`Ctrl+Space`） |
-| **AI 命令** | `Ctrl+K` 用自然语言生成命令，选中输出可让 AI 解释；支持 Claude / OpenAI 兼容服务 |
+| **AI 命令** | `Ctrl+Shift+A` 用自然语言生成命令，选中输出可让 AI 解释；支持 Claude / OpenAI 兼容服务 |
 | **状态面板** | CPU / 每核 / 内存 / Swap / 负载 / 网络 / 磁盘 IO / 磁盘 / Top 进程，可自定义卡片 |
 | **总览** | 所有服务器一屏实时状态，按分组批量连接 |
 | **文件** | SFTP 浏览、上传下载（拖拽）、在线编辑、改权限 |
 | **隧道** | 本地转发 `-L`、远程转发 `-R`、动态 SOCKS5 `-D`，可开机自动启动 |
-| **批量执行** | 多行命令逐行发送到当前终端 |
+| **多行执行** | 多行命令逐行发送到当前终端 |
 | **多机执行** | 多台服务器并发执行，按主机查看输出，失败重试 |
 | **命令** | 常用命令收藏，支持 `{{变量:默认值}}` |
-| **搜索** | `Ctrl+P` 搜索服务器、终端、命令、历史、隧道、设置 |
+| **搜索** | `Ctrl+Shift+P`（终端外也可用 `Ctrl+P`）搜索服务器、终端、命令、历史、隧道、设置 |
 | **全局热键** | `Ctrl+Alt+M` 显示/隐藏窗口；``Alt+` `` 按住切换终端（类似 Alt+Tab） |
 | **测速** | 单台或全部服务器延迟测试 |
 | **导入** | OpenSSH config、PuTTY、Xshell、MobaXterm、FinalShell、1Password、CSV、本软件备份 |
@@ -59,7 +59,7 @@
 <table>
   <tr>
     <td width="50%"><img src="docs/images/home.png" alt="服务器列表"><p align="center">服务器分组</p></td>
-    <td width="50%"><img src="docs/images/search.png" alt="全局搜索"><p align="center">全局搜索 <code>Ctrl+P</code></p></td>
+    <td width="50%"><img src="docs/images/search.png" alt="全局搜索"><p align="center">全局搜索 <code>Ctrl+Shift+P</code></p></td>
   </tr>
   <tr>
     <td><img src="docs/images/predict.png" alt="命令预测"><p align="center">命令预测</p></td>
@@ -92,7 +92,7 @@
 - 所有密码、私钥、API Key 用主密码派生的密钥加密（Argon2id + XChaCha20-Poly1305），磁盘上只有密文
 - 可选"在此设备记住"：数据密钥由 Windows DPAPI 保护，只有当前 Windows 账户能解开
 - 主机指纹首次连接确认，指纹变化时告警
-- Agent 权限按服务器设置：禁止 / 只读 / 每次询问 / 自动（高风险命令仍需确认），全部操作写审计日志
+- Agent 权限按服务器设置：禁止 / 只读 / 每次询问 / 自动（高风险命令仍需确认）/ 完全（不再确认），全部操作写审计日志
 - MCP 服务只监听 `127.0.0.1`，需要 Bearer Token，拒绝浏览器来源请求
 
 ## 稳定性设计
@@ -147,7 +147,7 @@ src-tauri/src/
   monitor.rs  服务器状态采集
   transfer.rs SFTP 与传输
   tunnel.rs   -L / -R / SOCKS5
-  batch.rs    批量执行
+  batch.rs    多机执行
   predict.rs  命令预测、AI 命令生成
   ai.rs       Claude / OpenAI 兼容接口
   mcp.rs      MCP 服务

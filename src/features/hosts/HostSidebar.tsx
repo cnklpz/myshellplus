@@ -7,7 +7,7 @@ import { flip, hideDiscard, hideSlot, settle, showDiscard, showSlot, snapshotRec
 import { setGroupOrder, sortByGroupOrder, useGroupOrder } from "../../lib/groupOrder";
 import { nameIsAddr, usePrivacy } from "../../lib/privacy";
 import { useApp } from "../../store";
-import { openTerminal } from "../terminal/open";
+import { focusTerminal, showTerminal } from "../terminal/open";
 import { DiagnoseDialog } from "../diagnostics/connLog";
 import { useContextMenu } from "../terminal/ContextMenu";
 import { hostMenuItems } from "./hostMenu";
@@ -52,7 +52,7 @@ async function saveHosts(list: Host[]) {
 
 async function openTerm(id: string) {
   try {
-    await openTerminal(id);
+    await showTerminal(id);
   } catch (e) {
     toast(errMsg(e), "error");
   }
@@ -70,7 +70,7 @@ export function HostSidebar(props: { header?: ReactNode } = {}) {
   const openEditor = useApp((s) => s.openEditor);
   const priv = usePrivacy();
 
-  // Search lives in the global palette (Ctrl+P); the list itself is unfiltered.
+  // Search lives in the global palette (Ctrl+Shift+P); the list itself is unfiltered.
   const query = "";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     const c = lsGetJson<Record<string, boolean>>(COLLAPSE_KEY, {});
@@ -148,7 +148,7 @@ export function HostSidebar(props: { header?: ReactNode } = {}) {
     lsSetJson(HIDDEN_KEY, next);
   };
 
-  // Selection only highlights the row; the side panel follows the active terminal tab, not clicks here.
+  // Selecting never connects: a click only highlights the row, or shows the terminal it already has.
   const select = (id: string) => setSelected(id);
 
   const onListKey = (e: React.KeyboardEvent) => {
@@ -467,12 +467,12 @@ export function HostSidebar(props: { header?: ReactNode } = {}) {
               className={
                 "list-row hs-host" + (selected === h.id ? " selected" : "") + (dragHost === h.id ? " dragging" : "")
               }
-              title={`${h.username}@${priv.addr(h.host)}:${h.port}`}
+              title={`${h.username}@${priv.addr(h.host)}:${h.port}\n双击打开终端`}
               onMouseDown={(e) => startHostDrag(e, h)}
               onClick={() => {
                 if (suppressClick.current) return;
                 select(h.id);
-                listRef.current?.focus();
+                if (!focusTerminal(h.id)) listRef.current?.focus();
               }}
               onDoubleClick={() => openTerm(h.id)}
               onContextMenu={(e) => {

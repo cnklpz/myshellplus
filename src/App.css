@@ -90,6 +90,7 @@
 .page-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--sp-2) var(--sp-6) var(--sp-6); }
 
 .page-modal-overlay { z-index: 90; }
+.close-guard { z-index: 160; } /* above the lock screen (.vg) */
 .page-modal {
   position: relative; display: flex; flex-direction: column;
   max-width: calc(100vw - 64px); height: min(820px, calc(100vh - 96px));

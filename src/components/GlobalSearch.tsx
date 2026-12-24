@@ -1,4 +1,4 @@
-// Global search (Ctrl+P): a centered palette over servers, terminals, saved commands, history,
+// Global search (Ctrl+Shift+P, or Ctrl+P outside a terminal): a centered palette over servers, terminals, saved commands, history,
 // tunnels, settings and app actions. The sidebar shows a trigger that opens it.
 import {
   Activity, ArrowRight, Bot, Clock, Cloud, Database, Download, FolderOpen, House, Info, KeyRound, Layers, LayoutDashboard, ListChecks,
@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { openTerminal } from "../features/terminal/open";
+import { showTerminal } from "../features/terminal/open";
 import { api, errMsg, type HistoryHit, type Snippet, type TunnelDef, type TunnelStatus } from "../lib/api";
 import { termBus } from "../lib/termBus";
 import { applyTheme, currentTheme, THEMES } from "../lib/themes";
@@ -54,6 +54,9 @@ function sendToTerminal(text: string, run: boolean) {
   setTimeout(() => t.focus(), 0);
 }
 
+/** Plain Ctrl+P is the shell's "previous command" while typing in a terminal. */
+const inShell = (t: EventTarget | null) => t instanceof Element && !!t.closest(".term-view:not(.agent-glow) .xterm");
+
 /** Sidebar trigger: looks like a search field, opens the palette. */
 export function GlobalSearch() {
   const [open, setOpen] = useState(false);
@@ -71,8 +74,7 @@ export function GlobalSearch() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      if (e.ctrlKey && !e.altKey && ((k === "p" && !e.shiftKey) || (k === "f" && e.shiftKey))) {
+      if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "p" && (e.shiftKey || !inShell(e.target))) {
         e.preventDefault();
         e.stopPropagation();
         setInitial("");
@@ -85,10 +87,10 @@ export function GlobalSearch() {
 
   return (
     <>
-      <button type="button" className="gs-trigger" onClick={() => (setInitial(""), setOpen(true))}>
+      <button type="button" className="gs-trigger" onMouseDown={(e) => e.preventDefault()} onClick={() => (setInitial(""), setOpen(true))}>
         <Search />
         <span className="grow">搜索</span>
-        <kbd>Ctrl P</kbd>
+        <kbd>Ctrl Shift P</kbd>
       </button>
       {open && <SearchPalette initial={initial} onClose={() => setOpen(false)} />}
     </>
@@ -106,7 +108,13 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
   const [tunnels, setTunnels] = useState<{ def: TunnelDef; st?: TunnelStatus }[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
-  useEscClose(props.onClose);
+  // Read during the first render, before the input takes the focus.
+  const [prevFocus] = useState(() => document.activeElement as HTMLElement | null);
+  const close = () => {
+    props.onClose();
+    prevFocus?.focus();
+  };
+  useEscClose(close);
 
   useEffect(() => {
     api.snippetList().then(setSnippets).catch(() => {});
@@ -134,7 +142,7 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
         key: "h:" + h.id, group: "服务器", icon: <Server />, title: priv.text(h.name, h.host),
         sub: `${h.username}@${priv.addr(h.host)}${h.port !== 22 ? ":" + h.port : ""}`,
         keywords: [h.groupName, h.tags.join(" "), h.notes].join(" "),
-        run: () => openTerminal(h.id), alt: () => s.openEditor(h.id), altLabel: "编辑",
+        run: () => void showTerminal(h.id), alt: () => s.openEditor(h.id), altLabel: "编辑",
       });
     for (const t of tabs)
       push({
@@ -187,7 +195,7 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
       { key: "a:term", group: "操作", icon: <SquareTerminal />, title: "终端", run: () => s.setView("terminal") },
       { key: "a:new", group: "操作", icon: <Plus />, title: "新建服务器", keywords: "添加 主机", run: () => s.openEditor("") },
       { key: "a:import", group: "操作", icon: <Download />, title: "导入服务器", keywords: "ssh config putty xshell csv", run: () => s.setImportOpen(true) },
-      { key: "a:batch", group: "操作", icon: <ListChecks />, title: "批量执行", keywords: "多行 命令", run: () => {
+      { key: "a:batch", group: "操作", icon: <ListChecks />, title: "多行执行", keywords: "批量 命令", run: () => {
         if (!termBus.active()) return toast("请先打开终端", "error");
         s.setView("terminal");
         setTimeout(() => window.dispatchEvent(new Event("msp:open-batch")), 0);
@@ -198,7 +206,7 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
       { key: "a:status", group: "操作", icon: <Activity />, title: "状态面板", keywords: "cpu 内存 监控", run: () => { s.setView("terminal"); s.setSidePanel("monitor"); } },
       { key: "a:files", group: "操作", icon: <FolderOpen />, title: "文件面板", keywords: "sftp 上传 下载", run: () => { s.setView("terminal"); s.setSidePanel("files"); } },
       { key: "a:agent", group: "操作", icon: <Bot />, title: "Agent", keywords: "mcp claude 审计", run: () => s.setModal("agent") },
-      { key: "a:keys", group: "操作", icon: <KeyRound />, title: "密钥管理", keywords: "ssh key 公钥", run: () => s.openEditor(s.hosts[0]?.id ?? "") },
+      { key: "a:keys", group: "操作", icon: <KeyRound />, title: "密钥管理", keywords: "ssh key 公钥", run: () => s.setKeysOpen(true) },
       { key: "a:settings", group: "操作", icon: <Settings />, title: "设置", run: () => s.openSettings("ai") },
       ...(s.vault?.passwordEnabled
         ? [{ key: "a:lock", group: "操作", icon: <Lock />, title: "锁定", run: () => api.vaultLock().then(() => s.refreshVault()) }]
@@ -229,7 +237,7 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
 
   const exec = (it: Item | undefined, alt = false) => {
     if (!it) return;
-    props.onClose();
+    close();
     (alt && it.alt ? it.alt : it.run)();
   };
 
@@ -256,7 +264,7 @@ function SearchPalette(props: { initial: string; onClose: () => void }) {
   const cur = items[hi];
   let lastGroup = "";
   return createPortal(
-    <div className="pal-overlay" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div className="pal-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="pal" role="dialog" aria-label="搜索">
         <div className="pal-input-row">
           <Search />

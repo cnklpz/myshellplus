@@ -1,5 +1,5 @@
-// Left sidebar: search on top, then page links (首页 / 终端), the host list, and Agent / 设置 at the bottom.
-import { Bot, House, LayoutDashboard, Settings, SquareTerminal } from "lucide-react";
+// Left sidebar: search on top, then page links (首页 / 终端), the host list, and 隧道 / Agent / 设置 at the bottom.
+import { Bot, House, LayoutDashboard, Network, Settings, SquareTerminal } from "lucide-react";
 import { HostSidebar } from "../features/hosts/HostSidebar";
 import { type ToolModal, type View, useApp } from "../store";
 
@@ -9,7 +9,10 @@ const PAGES: { view: View; label: string; icon: typeof House }[] = [
   { view: "overview", label: "概览", icon: LayoutDashboard },
 ];
 
-const TOOLS: { modal: ToolModal; label: string; icon: typeof House }[] = [{ modal: "agent", label: "Agent", icon: Bot }];
+const TOOLS: { modal: ToolModal; label: string; icon: typeof House }[] = [
+  { modal: "tunnels", label: "隧道", icon: Network },
+  { modal: "agent", label: "Agent", icon: Bot },
+];
 
 export function Sidebar() {
   const view = useApp((s) => s.view);

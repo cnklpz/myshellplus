@@ -6,7 +6,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Combobox } from "../../components/Combobox";
 import { Select } from "../../components/Select";
-import { DialogHeader, EscLayer, Toggle, toast, useEscClose } from "../../components/ui";
+import { DialogHeader, EscLayer, Toggle, toast, useDirty, useDiscardGuard, useEscClose } from "../../components/ui";
 import { api, errMsg, type AgentKey, type Host, type KeyEntry, type OpHost, type OpStatus } from "../../lib/api";
 import { LABEL_COLORS } from "../../lib/themes";
 import { useApp } from "../../store";
@@ -80,7 +80,9 @@ export function HostEditor() {
   const [keys, setKeys] = useState<KeyEntry[]>([]);
   const [keyMgr, setKeyMgr] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [saving, setSaving] = useState(false);
+  /** Bumped when connection settings change: a result for the old ones is dropped. */
+  const testSeq = useRef(0);
   const [test, setTest] = useState<TestState>({ state: "idle" });
   const [active, setActive] = useState<SecId>("basic");
   const [op, setOp] = useState<OpStatus | null>(null);
@@ -152,11 +154,10 @@ export function HostEditor() {
     setErrors({});
   };
 
-  useEscClose(close);
-
-  // A finished test result goes stale as soon as connection-relevant fields change.
+  // A test result goes stale as soon as connection-relevant fields change.
   useEffect(() => {
-    setTest((t) => (t.state === "run" || t.state === "idle" ? t : { state: "idle" }));
+    testSeq.current++;
+    setTest({ state: "idle" });
   }, [h.host, port, h.username, h.authType, h.keyId, h.jumpHostId, password, h.proxyEnabled, h.proxyHost, proxyPort, h.proxyUser, proxyPw]);
 
   // Highlight the nav item of the section at the top of the scroll pane.
@@ -249,48 +250,35 @@ export function HostEditor() {
     };
   };
 
-  /** Saves and returns the stored host; keeps the dialog in "edit" mode afterwards. */
-  const save = async (): Promise<Host | null> => {
-    const data = validate();
-    if (!data) return null;
-    const saved = await api.hostSave(data, password, proxyPw);
-    await useApp.getState().refreshHosts();
-    setH(saved);
-    setPassword(undefined);
-    setProxyPw(undefined);
-    setBaseline(null);
-    if (isNew) openEditor(saved.id);
-    return saved;
-  };
-
   const onSave = async () => {
-    if (busy) return;
-    setBusy("save");
+    if (saving) return;
+    const data = validate();
+    if (!data) return;
+    setSaving(true);
     try {
-      if (await save()) close();
+      await api.hostSave(data, password, proxyPw);
+      await useApp.getState().refreshHosts();
+      close();
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {
-      setBusy("");
+      setSaving(false);
     }
   };
 
+  /** Connects with the form as it is; nothing is saved. */
   const onTest = async () => {
-    if (busy) return;
-    setBusy("test");
+    if (test.state === "run") return;
+    const data = validate();
+    if (!data) return;
+    const my = ++testSeq.current;
     setTest({ state: "run" });
+    const done = (t: TestState) => my === testSeq.current && setTest(t);
     try {
-      const saved = await save();
-      if (!saved) {
-        setTest({ state: "idle" });
-        return;
-      }
-      await api.connConnect(saved.id);
-      setTest({ state: "ok" });
+      await api.connTest(data, password, proxyPw);
+      done({ state: "ok" });
     } catch (e) {
-      setTest({ state: "err", msg: errMsg(e) });
-    } finally {
-      setBusy("");
+      done({ state: "err", msg: errMsg(e) });
     }
   };
 
@@ -310,13 +298,9 @@ export function HostEditor() {
     return () => window.removeEventListener("keydown", onKey);
   }, [keyMgr, opOpen]);
 
-  // Once the form differs from what was loaded/saved, a stray click on the backdrop must not discard it.
-  const snapshot = JSON.stringify([h, tags, tagDraft.trim(), port, password ?? null, proxyPort, proxyPw ?? null]);
-  const [baseline, setBaseline] = useState<string | null>(null);
-  useEffect(() => {
-    if (baseline === null) setBaseline(snapshot);
-  }, [baseline, snapshot]);
-  const dirty = baseline !== null && baseline !== snapshot;
+  const dirty = useDirty([h, tags, tagDraft.trim(), port, password ?? null, proxyPort, proxyPw ?? null]);
+  const guard = useDiscardGuard(dirty, close);
+  useEscClose(guard.close);
 
   const pwPlaceholder = hasSavedPw && password === undefined ? "已保存" : password === "" && hasSavedPw ? "将清除" : "";
   const proxyPwPlaceholder = hasSavedProxyPw && proxyPw === undefined ? "已保存" : proxyPw === "" && hasSavedProxyPw ? "将清除" : "";
@@ -332,9 +316,9 @@ export function HostEditor() {
 
   return (
     <EscLayer>
-      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !dirty && close()}>
+      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && guard.close()}>
         <div className="he-dialog" role="dialog" aria-label={isNew ? "新建服务器" : "编辑服务器"}>
-          <DialogHeader title={isNew ? "新建服务器" : `编辑 · ${existing?.name}`} onClose={close} />
+          <DialogHeader title={isNew ? "新建服务器" : `编辑 · ${existing?.name}`} onClose={guard.close} />
 
           <div className="he-body">
             <aside className="he-side">
@@ -717,7 +701,7 @@ export function HostEditor() {
           </div>
 
           <footer className="he-foot">
-            <button className="btn" disabled={!!busy} onClick={onTest}>测试连接</button>
+            <button className="btn" disabled={test.state === "run"} onClick={onTest}>测试连接</button>
             <span className={"he-test " + test.state} title={test.msg}>
               {test.state === "run" && (
                 <>
@@ -736,8 +720,8 @@ export function HostEditor() {
               )}
             </span>
             <button className="btn" onClick={close}>取消</button>
-            <button className="btn primary" disabled={!!busy} onClick={onSave} title="保存 (Ctrl+S)">
-              {busy === "save" ? "保存中…" : "保存"}
+            <button className="btn primary" disabled={saving} onClick={onSave} title="保存 (Ctrl+S)">
+              {saving ? "保存中…" : "保存"}
             </button>
           </footer>
         </div>
@@ -757,6 +741,7 @@ export function HostEditor() {
         />
       )}
 
+      {guard.node}
       {opOpen && op && <OnePasswordImport status={op} onPick={fromOnePassword} onClose={() => setOpOpen(false)} />}
     </EscLayer>
   );

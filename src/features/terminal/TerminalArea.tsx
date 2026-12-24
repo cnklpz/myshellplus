@@ -14,7 +14,7 @@ import { AgentLogView, installAgentTabWatcher } from "./AgentLogView";
 import { installAiPredictWatcher } from "./config";
 import { ConnectDialog } from "./ConnectDialog";
 import { type MenuItem, useContextMenu } from "./ContextMenu";
-import { closeTerminal, isPending, openTerminal, reopenTerminal } from "./open";
+import { closeTerminal, isPending, openTerminal, reopenTerminal, showTerminal } from "./open";
 import { XTermView } from "./XTermView";
 import "./terminal.css";
 
@@ -84,7 +84,7 @@ export function TerminalArea() {
         { label: "文件", icon: <FolderOpen />, onSelect: () => side("files") },
       ],
       tail: [
-        { label: "关闭", icon: <X />, hint: "Ctrl+W", onSelect: () => closeTab(t.id) },
+        { label: "关闭", icon: <X />, hint: "Ctrl+Shift+W", onSelect: () => closeTab(t.id) },
         { label: closeLabel("关闭其他", others), icon: <XCircle />, disabled: !others.length, onSelect: () => closeMany("关闭其他", others) },
         { label: closeLabel("关闭右侧", right), icon: <ArrowRightToLine />, disabled: !right.length, onSelect: () => closeMany("关闭右侧", right) },
         { label: closeLabel("关闭所有", every), icon: <ListX />, onSelect: () => closeMany("关闭所有", every) },
@@ -92,11 +92,11 @@ export function TerminalArea() {
     };
     // The host was deleted: only the session's own items are left.
     if (!h) return [...own.open, "sep", ...own.edit, "sep", ...own.own, "sep", ...own.tail];
-    return hostMenuItems(h, { ...hostDialogs.optsFor(h), extra: own });
+    return hostMenuItems(h, { ...hostDialogs.optsFor(h), extra: own, onOpen: () => setActiveTab(t.id) });
   };
 
   const agentTabMenu = (hostId: string): MenuItem[] => [
-    { label: "打开终端", icon: <SquareTerminal />, onSelect: () => void openTerminal(hostId) },
+    { label: "打开终端", icon: <SquareTerminal />, onSelect: () => void showTerminal(hostId) },
     {
       label: "清空记录",
       icon: <Eraser />,
@@ -307,7 +307,7 @@ function TabItem(props: {
       <span className="grow" />
       <button
         className="icon-btn term-tab-close"
-        title="关闭 (Ctrl+W)"
+        title="关闭 (Ctrl+Shift+W)"
         onClick={(e) => {
           e.stopPropagation();
           props.onClose();

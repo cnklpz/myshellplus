@@ -1,4 +1,4 @@
-// "批量执行": a dialog with a multi-line editor whose lines are sent to one terminal session. Drafts, recall
+// "多行执行": a dialog with a multi-line editor whose lines are sent to one terminal session. Drafts, recall
 // history and in-progress runs are kept at module level by tab id so they survive closing the dialog.
 import { Play, Square, TriangleAlert } from "lucide-react";
 import { Select } from "../../components/Select";
@@ -219,7 +219,7 @@ export function BatchDialog(props: { tab: TermTab; initialText?: string; onClose
 
   return (
     <Dialog
-      title={`批量执行 · ${hostName}`}
+      title={`多行执行 · ${hostName}`}
       width={760}
       onClose={props.onClose}
       footer={

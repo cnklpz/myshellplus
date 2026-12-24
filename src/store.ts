@@ -75,6 +75,7 @@ interface AppState {
   /** Host editor dialog: null = closed, "" = new host, id = edit */
   editingHost: string | null;
   importOpen: boolean;
+  keysOpen: boolean;
   /** Mask host addresses on screen */
   privacy: boolean;
 
@@ -102,6 +103,7 @@ interface AppState {
   setActiveTab: (id: string | null) => void;
   openEditor: (hostId: string | null) => void;
   setImportOpen: (open: boolean) => void;
+  setKeysOpen: (open: boolean) => void;
   setPrivacy: (on: boolean) => void;
   toast: (text: string, kind?: Toast["kind"], action?: ToastAction) => void;
   dismissToast: (id: number) => void;
@@ -144,6 +146,7 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   editingHost: null,
   importOpen: false,
+  keysOpen: false,
   privacy: loadPrivacy(),
 
   refreshVault: async () => set({ vault: await api.vaultStatus() }),
@@ -225,6 +228,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   openEditor: (editingHost) => set({ editingHost }),
   setImportOpen: (importOpen) => set({ importOpen }),
+  setKeysOpen: (keysOpen) => set({ keysOpen }),
   setPrivacy: (privacy) => {
     lsSet(PRIVACY_KEY, privacy ? "1" : "0");
     set({ privacy });
