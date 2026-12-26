@@ -93,7 +93,7 @@
 - 可选"在此设备记住"：数据密钥由 Windows DPAPI 保护，只有当前 Windows 账户能解开
 - 主机指纹首次连接确认，指纹变化时告警
 - Agent 权限按服务器设置：禁止 / 只读 / 每次询问 / 自动（高风险命令仍需确认）/ 完全（不再确认），全部操作写审计日志
-- MCP 服务只监听 `127.0.0.1`，需要 Bearer Token，拒绝浏览器来源请求
+- MCP 服务默认监听 `127.0.0.1`，需要 Bearer Token，拒绝浏览器来源请求；在 Agent 页显式选择 LAN/Tailscale 地址后可供远程 Agent 使用，并强制配置 IP 白名单
 
 ## 稳定性设计
 
@@ -105,7 +105,7 @@ flowchart LR
   Core --> SSH["SSH 连接池"]
   Core --> Term["终端会话<br/>512KB 环形缓冲"]
   Core --> Tun["隧道"]
-  Core --> MCP["MCP 服务<br/>127.0.0.1"]
+  Core --> MCP["MCP 服务<br/>默认 127.0.0.1"]
   Agent["Claude Code 等 Agent"] --> MCP
 ```
 
@@ -121,6 +121,8 @@ flowchart LR
 ```bash
 claude mcp add --transport http myshellplus http://127.0.0.1:17890/mcp --header "Authorization: Bearer <token>"
 ```
+
+默认只允许本机访问。需要让 WSL 或另一台机器上的 Agent 连接时，在 Agent 页把绑定地址改成本机的 LAN 或 Tailscale 地址，并填写客户端 IP 或 CIDR 白名单。页面会显示并生成对应的可达 URL，远程模式仍需要 Bearer Token。不要绑定 `0.0.0.0` 或 `::`，也不要把端口暴露给未列入白名单的网络。Windows 防火墙仍需允许来自客户端的端口访问。
 
 | 工具 | 说明 |
 |---|---|

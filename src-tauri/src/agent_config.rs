@@ -51,7 +51,7 @@ pub async fn write_codex(s: &McpSettings) -> Result<PathBuf> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(anyhow!(e).context(format!("读取 {} 失败", path.display()))),
     };
-    let out = merge_codex(&src, &format!("http://127.0.0.1:{}/mcp", s.port), &s.token)?;
+    let out = merge_codex(&src, &crate::mcp::client_url(s), &s.token)?;
     if let Some(dir) = path.parent() {
         tokio::fs::create_dir_all(dir).await.with_context(|| format!("创建 {} 失败", dir.display()))?;
     }

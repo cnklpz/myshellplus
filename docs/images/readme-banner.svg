@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" fill="none">
   <title>MyShell+ — SSH, SFTP and MCP desktop client</title>
-  <desc>A terminal-inspired banner with a server connection and a local MCP endpoint.</desc>
+  <desc>A terminal-inspired banner with a server connection and a MCP endpoint.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="360" gradientUnits="userSpaceOnUse">
       <stop stop-color="#0C171F"/><stop offset=".55" stop-color="#10262F"/><stop offset="1" stop-color="#14433F"/>
@@ -38,7 +38,7 @@
       <text x="737" y="128" fill="#7AE5C3">~ <tspan fill="#DCEDE9">$ ssh user@server</tspan></text>
       <text x="737" y="166" fill="#7C9E9C" font-size="14">SSH sessions live in the Rust core.</text>
       <text x="737" y="192" fill="#7C9E9C" font-size="14">Reload the UI. Keep the connection.</text>
-      <text x="737" y="240" fill="#7AE5C3">MCP <tspan fill="#DCEDE9" font-size="16">127.0.0.1:17890</tspan></text>
+      <text x="737" y="240" fill="#7AE5C3">MCP <tspan fill="#DCEDE9" font-size="16">默认 127.0.0.1:17890</tspan></text>
     </g>
     <rect x="737" y="264" width="167" height="5" rx="2.5" fill="#2B4E4D"/>
     <rect x="912" y="264" width="87" height="5" rx="2.5" fill="#427D70"/>

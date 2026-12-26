@@ -1,11 +1,12 @@
 // Agent page: MCP server config + client setup snippets, tool list, host policies, audit log.
 import { usePrivacy } from "../../lib/privacy";
-import { Copy, Eye, EyeOff, Link, Pencil, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Copy, Eye, EyeOff, Link, Pencil, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, Empty, SearchBox, Toggle, toast } from "../../components/ui";
+import { Dialog, Empty, Field, SearchBox, Toggle, toast } from "../../components/ui";
 import { type AgentPolicy, type AuditEntry, type Host, type McpSettings, api, errMsg } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { fmtTime } from "../../lib/format";
+import { lsGet, lsSet } from "../../lib/storage";
 import { useApp } from "../../store";
 import { copyHostAddr } from "../hosts/hostMenu";
 import { PolicyPicker } from "../hosts/PolicyPicker";
@@ -49,6 +50,64 @@ function resultCls(r: string) {
 
 const mask = (t: string) => (t.length > 8 ? t.slice(0, 4) + "•".repeat(12) + t.slice(-2) : "•".repeat(12));
 
+const DEFAULT_BIND = "127.0.0.1";
+const CLIENT_HOST_KEY = "msp.mcp.clientHost";
+
+type BindMode = "loopback" | "custom";
+
+interface NormalizedMcpSettings extends McpSettings {
+  bindAddress: string;
+  allowlist: string;
+}
+
+function cleanHost(addr: string): string {
+  const t = addr.trim();
+  return t.startsWith("[") && t.endsWith("]") ? t.slice(1, -1).trim() : t;
+}
+
+function normalizeMcpSettings(s: McpSettings): NormalizedMcpSettings {
+  return {
+    ...s,
+    bindAddress: cleanHost(s.bindAddress ?? "") || DEFAULT_BIND,
+    allowlist: s.allowlist ?? "",
+  };
+}
+
+function isLoopbackHost(addr: string): boolean {
+  const h = cleanHost(addr).toLowerCase();
+  if (!h || h === "localhost" || h === "::1" || h === "0:0:0:0:0:0:0:1") return true;
+  return /^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(h);
+}
+
+function isWildcardHost(addr: string): boolean {
+  const h = cleanHost(addr).toLowerCase();
+  return h === "0.0.0.0" || h === "::" || h === "0:0:0:0:0:0:0:0" || h === "*";
+}
+
+function isValidBindInput(addr: string): boolean {
+  const h = cleanHost(addr);
+  if (!h || isWildcardHost(h) || /[\s/?#@]/.test(h)) return false;
+  if (h.includes(":")) {
+    try {
+      new URL(`http://[${h}]`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const octets = h.split(".");
+  return octets.length === 4 && octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+function formatHostPort(host: string, port: number): string {
+  const h = cleanHost(host) || DEFAULT_BIND;
+  return `${h.includes(":") ? `[${h}]` : h}:${port}`;
+}
+
+function buildMcpUrl(host: string, port: number): string {
+  return `http://${formatHostPort(host, port)}/mcp`;
+}
+
 
 export function AgentView() {
   return (
@@ -71,40 +130,64 @@ export function AgentView() {
 // ---------------------------------------------------------------- MCP status + guide
 
 function McpCard() {
-  const [saved, setSaved] = useState<McpSettings | null>(null);
-  const [draft, setDraft] = useState<McpSettings | null>(null);
+  const priv = usePrivacy();
+  const [saved, setSaved] = useState<NormalizedMcpSettings | null>(null);
+  const [draft, setDraft] = useState<NormalizedMcpSettings | null>(null);
+  const [bindMode, setBindMode] = useState<BindMode>("loopback");
+  const [lastCustomBind, setLastCustomBind] = useState("");
+  const [clientHost, setClientHost] = useState(() => lsGet(CLIENT_HOST_KEY) ?? "");
   const [running, setRunning] = useState<number | null>(null);
+  const [runningBind, setRunningBind] = useState<string | null>(null);
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
   // Stored settings are unreadable: the form shows defaults and saving overwrites the bad row.
   const [loadError, setLoadError] = useState<string | null>(null);
   const shownError = useRef<string | null>(null);
+  const loadSeq = useRef(0);
 
   const load = async () => {
+    const seq = ++loadSeq.current;
     try {
       const r = await api.mcpSettingsGet();
-      setSaved(r.settings);
-      setDraft(r.settings);
+      if (seq !== loadSeq.current) return;
+      const next = normalizeMcpSettings(r.settings);
+      const isDefaultLoopback = next.bindAddress === DEFAULT_BIND;
+      setSaved(next);
+      setDraft(next);
+      setBindMode(isDefaultLoopback ? "loopback" : "custom");
+      if (!isDefaultLoopback) setLastCustomBind(next.bindAddress);
       setRunning(r.runningPort);
+      setRunningBind(r.runningBindAddress ? cleanHost(r.runningBindAddress) : null);
       setLoadError(r.error ?? null);
       if (r.error && shownError.current !== r.error) {
         shownError.current = r.error;
         toast(r.error, "error");
       }
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       toast(errMsg(e), "error");
     }
   };
   useEffect(() => {
     load();
+    return () => {
+      loadSeq.current++;
+    };
   }, []);
 
-  const persist = async (next: McpSettings) => {
+  const persist = async (next: NormalizedMcpSettings) => {
+    const payload: NormalizedMcpSettings = {
+      ...next,
+      bindAddress: cleanHost(next.bindAddress) || DEFAULT_BIND,
+      allowlist: next.allowlist.trim(),
+    };
     setBusy(true);
-    setDraft(next);
+    setDraft(payload);
     try {
-      await api.mcpSettingsSave(next);
-      toast(next.enabled ? `MCP 服务已在端口 ${next.port} 运行` : "已保存", "success");
+      await api.mcpSettingsSave(payload);
+      const listen = formatHostPort(payload.bindAddress, payload.port);
+      const shownListen = isLoopbackHost(payload.bindAddress) ? listen : priv.addr(listen);
+      toast(payload.enabled ? `MCP 服务已监听 ${shownListen}` : "已保存", "success");
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {
@@ -114,17 +197,92 @@ function McpCard() {
   };
 
   if (!draft || !saved) return null;
+
+  const effectiveDraftBind = bindMode === "loopback" ? DEFAULT_BIND : cleanHost(draft.bindAddress);
+  const effectiveDraftAllowlist = draft.allowlist.trim();
   const portValid = Number.isInteger(draft.port) && draft.port > 0 && draft.port < 65536;
+  const bindValid = bindMode === "loopback" || isValidBindInput(draft.bindAddress);
+  const remoteDraftNeedsAllowlist = bindMode === "custom" && effectiveDraftBind.length > 0 && !isLoopbackHost(effectiveDraftBind);
+  const canSave = portValid && bindValid && (!remoteDraftNeedsAllowlist || effectiveDraftAllowlist.length > 0);
   const dirty =
-    !!loadError || draft.port !== saved.port || draft.token !== saved.token || draft.enabled !== saved.enabled;
-  const url = `http://127.0.0.1:${saved.port}/mcp`;
-  const cli = (t: string) => `claude mcp add --transport http myshellplus ${url} --header "Authorization: Bearer ${t}"`;
-  const json = (t: string) =>
-    JSON.stringify({ mcpServers: { myshellplus: { type: "http", url, headers: { Authorization: `Bearer ${t}` } } } }, null, 2);
+    !!loadError ||
+    draft.port !== saved.port ||
+    draft.token !== saved.token ||
+    draft.enabled !== saved.enabled ||
+    effectiveDraftBind !== saved.bindAddress ||
+    effectiveDraftAllowlist !== saved.allowlist.trim();
+
+  const activePort = running ?? saved.port;
+  const activeBind = running && runningBind ? runningBind : saved.bindAddress;
+  const activeListen = formatHostPort(activeBind, activePort);
+  const displayListen = isLoopbackHost(activeBind) ? activeListen : priv.addr(activeListen);
+
+  const wildcardActive = isWildcardHost(activeBind);
+  const fallbackHost = cleanHost(activeBind).includes(":") ? "::1" : DEFAULT_BIND;
+  const cleanedClientHost = cleanHost(clientHost);
+  const clientHostInvalid =
+    cleanedClientHost.length > 0 && (!isValidBindInput(cleanedClientHost) || isWildcardHost(cleanedClientHost));
+  const effectiveClientHost = wildcardActive
+    ? cleanedClientHost.length > 0 && !clientHostInvalid
+      ? cleanedClientHost
+      : fallbackHost
+    : activeBind;
+
+  const reachableUrl = buildMcpUrl(effectiveClientHost, activePort);
+  const displayClientHost = isLoopbackHost(effectiveClientHost) ? effectiveClientHost : priv.addr(effectiveClientHost);
+  const displayReachableUrl = buildMcpUrl(displayClientHost, activePort);
+
+  const draftNonLoopback = bindMode === "custom" && effectiveDraftBind.length > 0 && !isLoopbackHost(effectiveDraftBind);
+  const savedNonLoopback = !isLoopbackHost(saved.bindAddress);
+  const draftWildcard = bindMode === "custom" && isWildcardHost(effectiveDraftBind);
+  const hasAllowlist = effectiveDraftAllowlist.length > 0;
+  let remoteWarning: string | null = null;
+  if (draftNonLoopback) {
+    if (draftWildcard) {
+      remoteWarning = hasAllowlist ? "将监听全部网卡，请确认防火墙与白名单规则。" : "将监听全部网卡且未设白名单，建议限制来源 IP。";
+    } else {
+      remoteWarning = hasAllowlist ? "已启用非本机监听，仅白名单来源 IP 可访问。" : "非本机监听未设白名单，建议限制来源 IP。";
+    }
+  } else if (savedNonLoopback) {
+    remoteWarning = "当前仍为非本机监听，保存后将切回仅本机。";
+  }
+
+  const clientHostHint = wildcardActive
+    ? clientHostInvalid
+      ? isWildcardHost(cleanedClientHost)
+        ? <span className="t-err">客户端地址不能为 {cleanedClientHost}，请填本机 LAN 或 Tailscale IP</span>
+        : <span className="t-err">请输入有效 IPv4 或 IPv6 地址，不含协议和端口</span>
+      : cleanedClientHost.length === 0
+        ? <span className="t-warn">{cleanHost(activeBind)} 不可直连，已回退 {fallbackHost}，远程接入请填本机 IP</span>
+        : undefined
+    : undefined;
+
+  const cli = (u: string, t: string) => `claude mcp add --transport http myshellplus ${u} --header "Authorization: Bearer ${t}"`;
+  const json = (u: string, t: string) =>
+    JSON.stringify({ mcpServers: { myshellplus: { type: "http", url: u, headers: { Authorization: `Bearer ${t}` } } } }, null, 2);
   const shown = reveal ? saved.token : mask(saved.token);
-  const toml = (t: string) => `[mcp_servers.myshellplus]
-url = "${url}"
+  const toml = (u: string, t: string) => `[mcp_servers.myshellplus]
+url = "${u}"
 http_headers = { Authorization = "Bearer ${t}" }`;
+
+  const switchBindMode = (mode: BindMode) => {
+    if (mode === bindMode) return;
+    if (mode === "loopback") {
+      if (draft.bindAddress.trim() && cleanHost(draft.bindAddress) !== DEFAULT_BIND) {
+        setLastCustomBind(draft.bindAddress);
+      }
+      setBindMode("loopback");
+      setDraft({ ...draft, bindAddress: DEFAULT_BIND });
+    } else {
+      setBindMode("custom");
+      setDraft({ ...draft, bindAddress: lastCustomBind });
+    }
+  };
+
+  const updateClientHost = (v: string) => {
+    setClientHost(v);
+    lsSet(CLIENT_HOST_KEY, v);
+  };
 
   const writeCodex = async () => {
     setBusy(true);
@@ -146,6 +304,11 @@ http_headers = { Authorization = "Bearer ${t}" }`;
     }
   };
 
+  const saveDraft = () => {
+    if (!canSave || busy) return;
+    void persist({ ...draft, bindAddress: effectiveDraftBind, allowlist: effectiveDraftAllowlist });
+  };
+
   return (
     <>
       <section className="agent-sec">
@@ -153,43 +316,131 @@ http_headers = { Authorization = "Bearer ${t}" }`;
           <span className="grow">MCP 服务</span>
           <span className="agent-status">
             <span className={"dot" + (running ? " ok" : "")} />
-            {running ? `运行中 · 127.0.0.1:${running}` : "未运行"}
+            {running ? `运行中 · ${displayListen}` : "未运行"}
           </span>
+          {dirty && (
+            <button className="btn primary sm" disabled={!canSave || busy} onClick={saveDraft}>
+              保存
+            </button>
+          )}
         </div>
-        <div className="agent-strip">
-          <div className="grp">
-            <Toggle on={draft.enabled} disabled={busy} onChange={(v) => persist({ ...saved, enabled: v })} />
-            <span className="lbl">启用</span>
-          </div>
-          <span className="agent-sep" />
-          <div className="grp">
-            <span className="lbl">端口</span>
-            <input
-              className="input mono num agent-port"
-              inputMode="numeric"
-              value={draft.port || ""}
-              onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) || 0 })}
-            />
-            {dirty && (
-              <button className="btn" disabled={!portValid || busy} onClick={() => persist(draft)}>
-                保存
+        <div className="agent-card">
+          <div className="agent-strip">
+            <div className="grp">
+              <Toggle on={draft.enabled} disabled={busy} onChange={(v) => persist({ ...saved, enabled: v })} />
+              <span className="lbl">启用</span>
+            </div>
+            <span className="agent-sep" />
+            <div className="grp">
+              <span className="lbl">端口</span>
+              <input
+                className="input mono num agent-port"
+                inputMode="numeric"
+                value={draft.port || ""}
+                onChange={(e) => setDraft({ ...draft, port: Number(e.target.value.replace(/\D/g, "")) || 0 })}
+              />
+            </div>
+            <span className="agent-sep" />
+            <div className="grp grow">
+              <span className="lbl">Token</span>
+              <input className="input mono" readOnly value={shown} />
+              <button className="icon-btn md" title={reveal ? "隐藏" : "显示"} onClick={() => setReveal(!reveal)}>
+                {reveal ? <EyeOff /> : <Eye />}
               </button>
+              <button className="icon-btn md" title="复制" onClick={() => void copyText(saved.token, "令牌")}>
+                <Copy />
+              </button>
+              <button className="icon-btn md" disabled={busy} title="重新生成（旧 Token 立即失效）" onClick={regen}>
+                <RefreshCw />
+              </button>
+            </div>
+          </div>
+
+          <div className="agent-fields">
+            <Field
+              label="绑定地址"
+              hint={
+                bindMode === "custom" && draft.bindAddress.trim() !== "" && !bindValid ? (
+                  <span className="t-err">请输入有效 IPv4 或 IPv6 地址，不含协议和端口</span>
+                ) : undefined
+              }
+            >
+              <div className="seg">
+                <button type="button" className={bindMode === "loopback" ? "on" : ""} disabled={busy} onClick={() => switchBindMode("loopback")}>
+                  仅本机
+                </button>
+                <button type="button" className={bindMode === "custom" ? "on" : ""} disabled={busy} onClick={() => switchBindMode("custom")}>
+                  自定义
+                </button>
+              </div>
+              {bindMode === "loopback" ? (
+                <span className="mono muted agent-bind-static">{DEFAULT_BIND}</span>
+              ) : (
+                <input
+                  className="input sm mono agent-bind-input"
+                  value={draft.bindAddress}
+                  placeholder="192.168.1.10"
+                  spellCheck={false}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setLastCustomBind(e.target.value);
+                    setDraft({ ...draft, bindAddress: e.target.value });
+                  }}
+                />
+              )}
+            </Field>
+
+            <Field label="IP 白名单" top={draft.allowlist.includes("\n")} hint="逗号分隔 IP 或 CIDR，远程绑定必须填写，不能用 /0">
+              {draft.allowlist.includes("\n") ? (
+                <textarea
+                  className="textarea mono agent-allowlist"
+                  rows={2}
+                  value={draft.allowlist}
+                  placeholder="192.168.1.0/24, 100.64.0.0/10"
+                  spellCheck={false}
+                  disabled={busy}
+                  onChange={(e) => setDraft({ ...draft, allowlist: e.target.value })}
+                />
+              ) : (
+                <input
+                  className="input sm mono"
+                  value={draft.allowlist}
+                  placeholder="192.168.1.0/24, 100.64.0.0/10"
+                  spellCheck={false}
+                  disabled={busy}
+                  onChange={(e) => setDraft({ ...draft, allowlist: e.target.value })}
+                />
+              )}
+            </Field>
+
+            {wildcardActive && (
+              <Field label="客户端地址" hint={clientHostHint}>
+                <input
+                  className="input sm mono agent-bind-input"
+                  value={clientHost}
+                  placeholder="192.168.1.10"
+                  spellCheck={false}
+                  onChange={(e) => updateClientHost(e.target.value)}
+                />
+              </Field>
             )}
+
+            <Field label="可达地址">
+              <span className="mono selectable ellipsis agent-url" title={displayReachableUrl}>
+                {displayReachableUrl}
+              </span>
+              <button className="icon-btn sm" title="复制地址" onClick={() => void copyText(reachableUrl, "地址")}>
+                <Copy />
+              </button>
+            </Field>
           </div>
-          <span className="agent-sep" />
-          <div className="grp grow">
-            <span className="lbl">Token</span>
-            <input className="input mono" readOnly value={shown} />
-            <button className="icon-btn md" title={reveal ? "隐藏" : "显示"} onClick={() => setReveal(!reveal)}>
-              {reveal ? <EyeOff /> : <Eye />}
-            </button>
-            <button className="icon-btn md" title="复制" onClick={() => void copyText(saved.token, "令牌")}>
-              <Copy />
-            </button>
-            <button className="icon-btn md" disabled={busy} title="重新生成（旧 Token 立即失效）" onClick={regen}>
-              <RefreshCw />
-            </button>
-          </div>
+
+          {remoteWarning && (
+            <div className="agent-warn" role="alert">
+              <AlertTriangle />
+              <span>{remoteWarning}</span>
+            </div>
+          )}
         </div>
       </section>
 
@@ -198,16 +449,16 @@ http_headers = { Authorization = "Bearer ${t}" }`;
           <span>接入</span>
         </div>
         <div className="code-label">Claude Code</div>
-        <CodeBox display={cli(shown)} value={cli(saved.token)} />
+        <CodeBox display={cli(displayReachableUrl, shown)} value={cli(reachableUrl, saved.token)} />
         <div className="code-label">JSON 配置</div>
-        <CodeBox display={json(shown)} value={json(saved.token)} />
+        <CodeBox display={json(displayReachableUrl, shown)} value={json(reachableUrl, saved.token)} />
         <div className="code-head">
           <span className="code-label">Codex</span>
           <button className="btn sm" disabled={busy} onClick={writeCodex}>
             写入配置
           </button>
         </div>
-        <CodeBox display={toml(shown)} value={toml(saved.token)} />
+        <CodeBox display={toml(displayReachableUrl, shown)} value={toml(reachableUrl, saved.token)} />
       </section>
     </>
   );

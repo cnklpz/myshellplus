@@ -307,7 +307,13 @@ pub async fn run(ctx: Arc<Ctx>, server: Arc<McpServer>, spec: String) -> bool {
 
     step!("MCP server", async {
         let token = mcp::new_token();
-        ctx.db.set_setting("mcp", &McpSettings { enabled: true, port: 17899, token: token.clone() })?;
+        ctx.db.set_setting("mcp", &McpSettings {
+            enabled: true,
+            port: 17899,
+            token: token.clone(),
+            bind_address: "127.0.0.1".into(),
+            allowlist: String::new(),
+        })?;
         mcp::restart(ctx.clone(), server.clone()).await?;
         let cli = reqwest::Client::new();
         let call = |body: Value, tok: String| {

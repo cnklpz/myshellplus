@@ -194,7 +194,7 @@ footer a:hover { color: var(--fg); }
           <li><b>设备绑定</b>：可选“在此设备记住”，数据密钥由 Windows DPAPI 保护。</li>
           <li><b>指纹校验</b>：首次连接确认主机指纹，指纹变化时告警。</li>
           <li><b>Agent 权限</b>：按服务器设置禁止 / 只读 / 每次询问 / 自动（高风险命令仍需确认）/ 完全（不再确认），全部操作写审计日志。</li>
-          <li><b>MCP 仅本机</b>：只监听 127.0.0.1，需要 Bearer Token，拒绝浏览器来源请求。</li>
+          <li><b>MCP 默认本机</b>：默认只监听 127.0.0.1，需要 Bearer Token，拒绝浏览器来源请求；远程绑定必须配置 IP 白名单。</li>
         </ul>
       </div>
       <div>
@@ -245,7 +245,7 @@ footer a:hover { color: var(--fg); }
               <text x="720" y="45">SSH 连接池</text>
               <text x="720" y="105">终端 · 512KB 缓冲</text>
               <text x="720" y="165">隧道</text>
-              <text x="720" y="225">MCP · 127.0.0.1</text>
+              <text x="720" y="225">MCP · 默认 127.0.0.1</text>
             </g>
             <line x1="940" y1="220" x2="804" y2="220" stroke="#6b7584" stroke-width="1.5" marker-end="url(#ah)"/>
             <text x="880" y="208" fill="#a3acb9" font-size="13">Agent</text>
@@ -263,6 +263,7 @@ footer a:hover { color: var(--fg); }
         <pre><span class="c">claude mcp add</span> --transport http myshellplus \
   http://127.0.0.1:17890/mcp \
   --header "Authorization: Bearer &lt;token&gt;"</pre>
+        <p class="lead flush">默认只允许本机访问。需要连接 WSL 或远程 Agent 时，在 Agent 页选择本机 LAN/Tailscale 地址并填写客户端 IP 或 CIDR 白名单，页面会生成对应 URL。不要绑定 0.0.0.0 或 ::，Windows 防火墙仍需允许客户端端口访问。</p>
       </div>
       <div>
         <table>

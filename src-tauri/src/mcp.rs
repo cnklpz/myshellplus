@@ -1,13 +1,15 @@
-//! Local MCP server (Streamable HTTP, JSON responses) so external agents such as Claude Code
-//! can operate servers. Bound to 127.0.0.1 only, Bearer token required, browser origins
-//! rejected; every action passes through `guard::authorize`.
+//! MCP server (Streamable HTTP, JSON responses) so external agents such as Claude Code can
+//! operate servers. Loopback binding is the default. Explicit remote bindings require an IP
+//! allowlist, Bearer authentication, and still reject browser origins.
 
+use std::net::{IpAddr, SocketAddr};
+use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail};
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -30,6 +32,10 @@ pub struct McpSettings {
     pub enabled: bool,
     pub port: u16,
     pub token: String,
+    #[serde(default = "default_bind_address")]
+    pub bind_address: String,
+    #[serde(default)]
+    pub allowlist: String,
 }
 
 /// Errors when the stored settings are unreadable: a corrupt row must not silently become a
@@ -47,7 +53,106 @@ pub fn settings(ctx: &Ctx) -> Result<McpSettings> {
 
 /// Settings for a fresh install (with a new, not yet saved token).
 pub fn defaults() -> McpSettings {
-    McpSettings { enabled: false, port: 17890, token: new_token() }
+    McpSettings {
+        enabled: false,
+        port: 17890,
+        token: new_token(),
+        bind_address: default_bind_address(),
+        allowlist: String::new(),
+    }
+}
+
+fn default_bind_address() -> String {
+    "127.0.0.1".into()
+}
+
+/// Returns the URL an agent should use. Bind addresses are restricted to IP literals, so this
+/// cannot accidentally turn a generated config into a DNS request to an unexpected host.
+pub fn client_url(s: &McpSettings) -> String {
+    let host = if s.bind_address.contains(':') { format!("[{}]", s.bind_address) } else { s.bind_address.clone() };
+    format!("http://{host}:{}/mcp", s.port)
+}
+
+#[derive(Clone, Copy)]
+struct IpCidr {
+    network: IpAddr,
+    prefix: u8,
+}
+
+impl IpCidr {
+    fn contains(self, ip: IpAddr) -> bool {
+        match (self.network, ip) {
+            (IpAddr::V4(network), IpAddr::V4(ip)) => mask_v4(network, self.prefix) == mask_v4(ip, self.prefix),
+            (IpAddr::V6(network), IpAddr::V6(ip)) => mask_v6(network, self.prefix) == mask_v6(ip, self.prefix),
+            _ => false,
+        }
+    }
+}
+
+fn mask_v4(ip: std::net::Ipv4Addr, prefix: u8) -> std::net::Ipv4Addr {
+    let bits = u32::from(ip);
+    let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+    std::net::Ipv4Addr::from(bits & mask)
+}
+
+fn mask_v6(ip: std::net::Ipv6Addr, prefix: u8) -> std::net::Ipv6Addr {
+    let bits = u128::from(ip);
+    let mask = if prefix == 0 { 0 } else { u128::MAX << (128 - prefix) };
+    std::net::Ipv6Addr::from(bits & mask)
+}
+
+fn parse_cidr(raw: &str) -> Result<IpCidr> {
+    let value = raw.trim();
+    if value.is_empty() {
+        bail!("MCP IP 白名单中不能有空项");
+    }
+    let (ip_text, prefix_text) = value.split_once('/').map_or((value, None), |(ip, prefix)| (ip, Some(prefix)));
+    let ip = IpAddr::from_str(ip_text).map_err(|_| anyhow!("MCP IP 白名单地址无效: {value}"))?;
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    let prefix = match prefix_text {
+        Some(p) => p.parse::<u8>().map_err(|_| anyhow!("MCP IP 白名单前缀无效: {value}"))?,
+        None => max,
+    };
+    if prefix > max {
+        bail!("MCP IP 白名单前缀超出范围: {value}");
+    }
+    if prefix == 0 {
+        bail!("MCP IP 白名单不能使用 /0，请限制到具体网段");
+    }
+    let network = match ip {
+        IpAddr::V4(ip) => IpAddr::V4(mask_v4(ip, prefix)),
+        IpAddr::V6(ip) => IpAddr::V6(mask_v6(ip, prefix)),
+    };
+    Ok(IpCidr { network, prefix })
+}
+
+fn parsed_allowlist(s: &McpSettings) -> Result<Vec<IpCidr>> {
+    s.allowlist
+        .split([',', '\n', '\r', ' ', '\t'])
+        .filter(|item| !item.trim().is_empty())
+        .map(parse_cidr)
+        .collect()
+}
+
+pub fn validate_settings(s: &McpSettings) -> Result<IpAddr> {
+    if s.port == 0 {
+        bail!("MCP 端口必须在 1 到 65535 之间");
+    }
+    if s.token.trim().is_empty() {
+        bail!("MCP Token 不能为空");
+    }
+    let bind = IpAddr::from_str(s.bind_address.trim()).map_err(|_| anyhow!("MCP 绑定地址必须是 IPv4 或 IPv6 地址"))?;
+    if bind.is_unspecified() {
+        bail!("MCP 不能绑定 0.0.0.0 或 ::，请填写本机的 LAN 或 Tailscale 地址");
+    }
+    if bind.is_multicast() {
+        bail!("MCP 不能绑定组播地址，请填写本机的 LAN 或 Tailscale 地址");
+    }
+    let _ = parsed_allowlist(s)?;
+    if !bind.is_loopback() && parsed_allowlist(s)?.is_empty() {
+        bail!("远程 MCP 必须设置 IP 白名单");
+    }
+    Ok(bind)
 }
 
 pub fn new_token() -> String {
@@ -60,6 +165,7 @@ pub fn new_token() -> String {
 pub struct McpServer {
     stop: Mutex<Option<(oneshot::Sender<()>, JoinHandle<()>)>>,
     pub running_port: Mutex<Option<u16>>,
+    pub running_bind_address: Mutex<Option<String>>,
     /// Serializes restarts so two of them can't race for the port.
     restart_lock: tokio::sync::Mutex<()>,
 }
@@ -77,17 +183,19 @@ pub async fn restart(ctx: Arc<Ctx>, server: Arc<McpServer>) -> Result<()> {
         }
     }
     *server.running_port.lock() = None;
+    *server.running_bind_address.lock() = None;
     let s = settings(&ctx)?;
     if !s.enabled {
         return Ok(());
     }
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", s.port))
+    let bind = validate_settings(&s)?;
+    let listener = tokio::net::TcpListener::bind(SocketAddr::new(bind, s.port))
         .await
-        .map_err(|e| anyhow!("MCP 端口 {} 绑定失败: {e}", s.port))?;
+        .map_err(|e| anyhow!("MCP 地址 {}:{} 绑定失败: {e}", bind, s.port))?;
     let (tx, rx) = oneshot::channel();
     let app = Router::new().route("/mcp", post(handle).get(|| async { StatusCode::METHOD_NOT_ALLOWED })).with_state(ctx);
     let task = tauri::async_runtime::spawn(async move {
-        let _ = axum::serve(listener, app)
+        let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(async {
                 let _ = rx.await;
             })
@@ -95,6 +203,7 @@ pub async fn restart(ctx: Arc<Ctx>, server: Arc<McpServer>) -> Result<()> {
     });
     *server.stop.lock() = Some((tx, task));
     *server.running_port.lock() = Some(s.port);
+    *server.running_bind_address.lock() = Some(bind.to_string());
     Ok(())
 }
 
@@ -102,15 +211,27 @@ fn rpc_error(id: Value, code: i64, msg: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } })
 }
 
-async fn handle(State(ctx): State<Arc<Ctx>>, headers: HeaderMap, body: String) -> Response {
+async fn handle(ConnectInfo(peer): ConnectInfo<SocketAddr>, State(ctx): State<Arc<Ctx>>, headers: HeaderMap, body: String) -> Response {
     // Browsers always send Origin; agents don't. Blocks DNS-rebinding / web pages.
     if headers.get("origin").is_some_and(|o| o != "null") {
         return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
     }
-    let token = match settings(&ctx) {
-        Ok(s) => s.token,
+    let settings = match settings(&ctx) {
+        Ok(s) => s,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),
     };
+    let bind = match validate_settings(&settings) {
+        Ok(bind) => bind,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),
+    };
+    let allowlist = match parsed_allowlist(&settings) {
+        Ok(v) => v,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),
+    };
+    if !bind.is_loopback() && !allowlist.iter().any(|cidr| cidr.contains(peer.ip())) {
+        return (StatusCode::FORBIDDEN, "client address not allowed").into_response();
+    }
+    let token = settings.token;
     let ok = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
@@ -361,5 +482,59 @@ async fn call_tool(ctx: &Arc<Ctx>, name: &str, args: &Value) -> Result<Value> {
             Ok(json!("ok"))
         }
         _ => bail!("未知工具: {name}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(bind_address: &str, allowed_ips: Vec<&str>) -> McpSettings {
+        McpSettings {
+            enabled: true,
+            port: 17890,
+            token: "token".into(),
+            bind_address: bind_address.into(),
+            allowlist: allowed_ips.join(","),
+        }
+    }
+
+    #[test]
+    fn defaults_to_loopback_without_allowlist() {
+        let s = defaults();
+        assert_eq!(s.bind_address, "127.0.0.1");
+        assert!(s.allowlist.is_empty());
+        assert!(validate_settings(&s).is_ok());
+    }
+
+    #[test]
+    fn old_settings_get_safe_remote_defaults() {
+        let s: McpSettings = serde_json::from_str(r#"{"enabled":true,"port":17890,"token":"token"}"#).unwrap();
+        assert_eq!(s.bind_address, "127.0.0.1");
+        assert!(s.allowlist.is_empty());
+        assert!(validate_settings(&s).is_ok());
+    }
+
+    #[test]
+    fn remote_binding_requires_allowlist() {
+        assert!(validate_settings(&settings("192.168.31.201", vec![])).is_err());
+        assert!(validate_settings(&settings("192.168.31.201", vec!["192.168.31.173"])).is_ok());
+    }
+
+    #[test]
+    fn allowlist_supports_ipv4_and_ipv6_cidr() {
+        let v4 = parse_cidr("192.168.31.0/24").unwrap();
+        assert!(v4.contains("192.168.31.173".parse().unwrap()));
+        assert!(!v4.contains("192.168.32.173".parse().unwrap()));
+        let v6 = parse_cidr("fd00::/8").unwrap();
+        assert!(v6.contains("fd12::1".parse().unwrap()));
+        assert!(!v6.contains("fe12::1".parse().unwrap()));
+        assert!(parse_cidr("0.0.0.0/0").is_err());
+    }
+
+    #[test]
+    fn client_url_brackets_ipv6() {
+        let s = settings("::1", vec![]);
+        assert_eq!(client_url(&s), "http://[::1]:17890/mcp");
     }
 }

@@ -98,7 +98,15 @@ export interface NlCommand { command: string; explanation: string; dangerous: bo
 
 export interface AiProvider { id: string; name: string; kind: "anthropic" | "openai"; baseUrl: string; model: string; apiKeySecret?: string | null }
 export interface AiSettings { providers: AiProvider[]; active?: string | null; predictProvider?: string | null; predictEnabled: boolean; aiPredictEnabled: boolean; nlPredictEnabled: boolean; thinking: boolean; predictModel?: string | null }
-export interface McpSettings { enabled: boolean; port: number; token: string }
+export interface McpSettings {
+  enabled: boolean;
+  port: number;
+  token: string;
+  /** Bind address for the MCP HTTP server; defaults to "127.0.0.1". */
+  bindAddress?: string;
+  /** Allowed client IPs or CIDRs when exposed beyond loopback. */
+  allowlist?: string;
+}
 
 export interface PromptEvent<T = any> { id: string; kind: "hostkey" | "agent"; data: T; created: number; expires: number }
 export interface HostKeyPrompt { host: string; port: number; algo: string; fingerprint: string; changed: boolean; oldFingerprint?: string | null }
@@ -259,7 +267,8 @@ export const api = {
     }),
 
   // MCP / agent
-  mcpSettingsGet: () => invoke<{ settings: McpSettings; runningPort: number | null; error?: string | null }>("mcp_settings_get"),
+  mcpSettingsGet: () =>
+    invoke<{ settings: McpSettings; runningPort: number | null; runningBindAddress?: string | null; error?: string | null }>("mcp_settings_get"),
   mcpSettingsSave: (settings: McpSettings) => invoke<void>("mcp_settings_save", { settings }),
   mcpNewToken: () => invoke<string>("mcp_new_token"),
   mcpWriteCodex: () => invoke<string>("mcp_write_codex"),

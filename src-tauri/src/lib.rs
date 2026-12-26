@@ -686,11 +686,17 @@ fn mcp_settings_get(ctx: S, server: State<'_, Arc<McpServer>>) -> CmdResult<Valu
         Ok(s) => (s, None),
         Err(e) => (mcp::defaults(), Some(format!("MCP 设置无法读取，已显示默认值，保存后覆盖: {e:#}"))),
     };
-    Ok(json!({ "settings": settings, "runningPort": *server.running_port.lock(), "error": error }))
+    Ok(json!({
+        "settings": settings,
+        "runningPort": *server.running_port.lock(),
+        "runningBindAddress": *server.running_bind_address.lock(),
+        "error": error
+    }))
 }
 
 #[tauri::command]
 async fn mcp_settings_save(ctx: S<'_>, server: State<'_, Arc<McpServer>>, settings: McpSettings) -> CmdResult<()> {
+    mcp::validate_settings(&settings)?;
     ctx.db.set_setting("mcp", &settings)?;
     mcp::restart(ctx.inner().clone(), server.inner().clone()).await?;
     Ok(())
@@ -699,6 +705,7 @@ async fn mcp_settings_save(ctx: S<'_>, server: State<'_, Arc<McpServer>>, settin
 #[tauri::command]
 async fn mcp_write_codex(ctx: S<'_>) -> CmdResult<String> {
     let settings = mcp::settings(ctx.inner())?;
+    mcp::validate_settings(&settings)?;
     Ok(agent_config::write_codex(&settings).await?.display().to_string())
 }
 
